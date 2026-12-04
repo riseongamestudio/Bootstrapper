@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-04
+
 ### Added
 
 - Phiên boot theo ứng dụng, bước có kiểu, graph, outcome, readiness, PlayerLoop, recovery và timeline.
