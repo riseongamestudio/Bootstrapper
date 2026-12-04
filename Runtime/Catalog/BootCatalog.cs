@@ -19,8 +19,6 @@ namespace RiseOn.Bootstrapper {
         }
         internal static readonly Dictionary<string, Entry> editor = new();
         internal static readonly Dictionary<string, Entry> runtime = new();
-        internal static readonly Dictionary<string, Func<IBootDecisionWindow>> windows = new();
-        internal static readonly Dictionary<string, Func<IBootDecisionWindow>> editorWindows = new();
         internal static readonly Dictionary<Type, BootStageDefinition[]> stageTypes = new();
         internal static readonly List<string> errors = new();
         internal static Func<IBootDecisionWindow> native;
@@ -29,13 +27,6 @@ namespace RiseOn.Bootstrapper {
             var target = editorCatalog ? editor : runtime;
             if (target.ContainsKey(id)) { errors.Add($"Duplicate step registration: {id}"); return; }
             target.Add(id, new Entry { id = id, factory = factory });
-        }
-        public static void RegisterWindow(string id, Func<IBootDecisionWindow> factory, bool editorCatalog) {
-            var target = editorCatalog ? editorWindows : windows;
-            if (target.ContainsKey(id)) {
-                errors.Add($"Duplicate decision window: {id}"); return;
-            }
-            target[id] = factory;
         }
         internal static void RegisterNative(Func<IBootDecisionWindow> factory) { native = factory; }
         public static void RegisterStages<T>(T[] values, string[] names) where T : struct, Enum {
@@ -46,7 +37,7 @@ namespace RiseOn.Bootstrapper {
         }
         internal static void Reset() {
             BootStep.ResetInstances();
-            runtime.Clear(); windows.Clear(); errors.Clear();
+            runtime.Clear(); errors.Clear();
         }
     }
 }

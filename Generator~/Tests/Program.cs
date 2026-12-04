@@ -19,7 +19,6 @@ namespace RiseOn.Bootstrapper {
     public static class BootCatalog {
         public static System.Func<BootStep> Last;
         public static void Register(string id, System.Func<BootStep> factory, bool editor) { Last = factory; }
-        public static void RegisterWindow(string id, System.Func<IBootDecisionWindow> factory, bool editor) {}
         public static void RegisterStages<T>(T[] values, string[] names) where T : struct, System.Enum {}
     }
 }
@@ -30,10 +29,14 @@ namespace RiseOn.Bootstrapper.Editor {
 ";
 
     private static int Main() {
+        try { return Run(); }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+    private static int Run() {
         var count = 0;
         Check(ref count, "static SDK identity", "public static class Sdk { public static Step Boot {get;} = new Step(); } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
         Check(ref count, "constructor instance cached", "internal class Step : RiseOn.Bootstrapper.BootStep {}", null, "private static global::Step instance0");
-        Check(ref count, "window factory", "public class Window : RiseOn.Bootstrapper.IBootDecisionWindow {}", null, "() => new global::Window()");
+        Check(ref count, "prefab views are not constructed by the catalog", "public class Window : RiseOn.Bootstrapper.IBootDecisionWindow { private Window(int value) {} } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "BootCatalog.Register(");
         Check(ref count, "Editor extension", "public class View : RiseOn.Bootstrapper.Editor.IBootStepEditor {}", null, "BootEditorCatalog.Register((instance0 ??=");
         Check(ref count, "private nested type", "public class Sdk { private class Step : RiseOn.Bootstrapper.BootStep {} }", "BOOT001");
         Check(ref count, "generic type", "public class Step<T> : RiseOn.Bootstrapper.BootStep {}", "BOOT001");

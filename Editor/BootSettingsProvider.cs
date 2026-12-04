@@ -76,10 +76,18 @@ namespace RiseOn.Bootstrapper.Editor {
                     SceneField("Loading scene", settings.loadingScene, path => Change(settings, () => settings.loadingScene = path));
                     Mark(null, nameof(BootSettings.firstScene));
                     SceneField("First gameplay scene", settings.firstScene, path => Change(settings, () => settings.firstScene = path));
-                    var windows = new List<(string, string)> { ("Native", "") };
-                    windows.AddRange(BootCatalog.editorWindows.Keys.Select(x => (x.Split(':').Last(), x)));
-                    Mark(null, nameof(BootSettings.window));
-                    ChoiceFieldUtils.Value(new GUIContent("Decision window"), windows, settings.window ?? "", value => Change(settings, () => settings.window = value));
+                    Mark(null, nameof(BootSettings.decisionViewPrefab));
+                    var decision = (BootDecisionView)EditorGUI.ObjectField(FieldRect(new GUIContent("Decision View Prefab", "Decision View Prefab: optional UIDocument view shown in Player builds. Empty uses native dialogs on devices and UI Toolkit simulation in Editor.")), settings.decisionViewPrefab, typeof(BootDecisionView), false);
+                    if (decision != settings.decisionViewPrefab) Change(settings, () => settings.decisionViewPrefab = decision);
+                    Mark(null, nameof(BootSettings.loadingViewPrefab));
+                    var loading = (GameObject)EditorGUI.ObjectField(FieldRect(new GUIContent("Loading View Prefab", "Loading View Prefab: optional passive BootLoadingView instantiated in the configured loading scene. Empty keeps the scene's own loading UI.")), settings.loadingViewPrefab, typeof(GameObject), false);
+                    if (loading != settings.loadingViewPrefab) Change(settings, () => settings.loadingViewPrefab = loading);
+                    Mark(null, nameof(BootSettings.decisionSortingOrder));
+                    var decisionOrder = EditorGUI.IntField(FieldRect(new GUIContent("Decision sorting order", "Decision sorting order: default 32760. Applies to Editor simulation and custom UIDocument panels; native dialogs use OS ordering.")), settings.decisionSortingOrder);
+                    if (decisionOrder != settings.decisionSortingOrder) Change(settings, () => settings.decisionSortingOrder = decisionOrder);
+                    Mark(null, nameof(BootSettings.loadingSortingOrder));
+                    var loadingOrder = EditorGUI.IntField(FieldRect(new GUIContent("Loading sorting order", "Loading sorting order: default 10000, in the boot/cover band.")), settings.loadingSortingOrder);
+                    if (loadingOrder != settings.loadingSortingOrder) Change(settings, () => settings.loadingSortingOrder = loadingOrder);
                     var serialized = new SerializedObject(settings);
                     serialized.Update(); EditorGUILayout.PropertyField(serialized.FindProperty(nameof(BootSettings.shaders)), new GUIContent("Shader collections"), true);
                     if (serialized.ApplyModifiedProperties()) { DeferredSave.Request(settings); Refresh(); }
@@ -155,8 +163,6 @@ namespace RiseOn.Bootstrapper.Editor {
                     var play = EditorPrefs.GetBool("RiseOn.Bootstrapper.PlayFromBoot");
                     var next = EditorGUILayout.Toggle("Play from boot scene", play);
                     if (next != play) { EditorPrefs.SetBool("RiseOn.Bootstrapper.PlayFromBoot", next); BootEditorSetup.SetPlayScene(next); }
-                    var dark = EditorPrefs.GetBool("RiseOn.Bootstrapper.DarkDialogs", EditorGUIUtility.isProSkin);
-                    EditorPrefs.SetBool("RiseOn.Bootstrapper.DarkDialogs", EditorGUILayout.Toggle("Dark native preview", dark));
                 }
             }
             using (var section = Section.Foldout("Bootstrapper.Report", "Latest run", "Includes unfinished attempts and background work.")) {
@@ -238,9 +244,12 @@ namespace RiseOn.Bootstrapper.Editor {
         private void Change(UnityEngine.Object owner, Action action) {
             Undo.RecordObject(owner, "Edit Bootstrapper settings"); action(); EditorUtility.SetDirty(owner); DeferredSave.Request(owner); Refresh();
         }
+        private static Rect FieldRect(GUIContent label) {
+            return EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), label, Section.CutLabel);
+        }
         internal static void SceneField(string label, string path, Action<string> changed) {
             var scene = AssetDatabase.LoadAssetAtPath<SceneAsset>(path);
-            var picked = (SceneAsset)EditorGUILayout.ObjectField(label, scene, typeof(SceneAsset), false);
+            var picked = (SceneAsset)EditorGUI.ObjectField(FieldRect(new GUIContent(label, label + ": " + path)), scene, typeof(SceneAsset), false);
             if (picked != scene) changed(picked == null ? "" : AssetDatabase.GetAssetPath(picked));
         }
         internal static void CreateAsset() {

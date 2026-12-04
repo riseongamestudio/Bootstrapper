@@ -17,8 +17,13 @@ namespace RiseOn.Bootstrapper {
         private static long serial;
         [DllImport("__Internal")] private static extern void RiseOnBootShow(long id, string title, string message, string first, string second, string third, int count, Picked callback);
         [DllImport("__Internal")] private static extern void RiseOnBootDismiss(long id);
+        [DllImport("__Internal")] private static extern int RiseOnBootIsDark();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
-        private static void Install() { if (Application.platform is RuntimePlatform.IPhonePlayer) NativeBootWindow.show = Show; }
+        private static void Install() {
+            if (Application.platform is not RuntimePlatform.IPhonePlayer) return;
+            NativeBootWindow.show = Show;
+            BootAppearance.readDark = () => RiseOnBootIsDark() != 0;
+        }
         private static Task<BootAction> Show(BootDecisionRequest request, CancellationToken token) {
             var id = ++serial;
             var ready = new TaskCompletionSource<BootAction>(TaskCreationOptions.RunContinuationsAsynchronously);

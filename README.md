@@ -21,12 +21,12 @@ Player hỗ trợ Android và iOS. Editor cho phép cấu hình và giả lập;
 |---|---|---|
 | Unity 6000.3 | Cài Unity Hub | Editor và PlayerLoop |
 | Odin Inspector | Cài tay từ Asset Store | Các pack RiseOn đều yêu cầu Odin; thiếu Odin chỉ báo lỗi Requirements |
-| `com.riseon.utils` 4.0.1 | Tự cài theo `package.json`, registry RiseOn | Controls settings, Undo và deferred save |
-| `com.unity.ugui` 2.0.0 | Tự cài theo `package.json`, Unity Registry | Loading prefab và dialog giả lập |
+| `com.riseon.utils` 4.2.0 | Tự cài theo `package.json`, registry RiseOn | Controls settings, Undo và deferred save |
+| `com.unity.ugui` 2.0.0 | Tự cài theo `package.json`, Unity Registry | Loading prefab chỉ vẽ |
 | `com.annulusgames.lit-motion` 2.0.2 | Tự cài theo `package.json`, OpenUPM | Fade loading và dialog Editor |
 | `com.unity.modules.androidjni` 1.0.0 | Module có sẵn của Unity | Android AlertDialog |
 | `com.unity.modules.imgui` 1.0.0 | Module có sẵn của Unity | Settings UI |
-| `com.unity.inputsystem` | Tùy chọn, Unity Registry | Input của dialog Editor khi bật Input System; đã kiểm với 1.19.0 |
+| `com.unity.modules.uielements` 1.0.0 | Module có sẵn của Unity | UIDocument cho dialog Editor và decision prefab |
 | `com.unity.addressables` 2.7.6+ | Tùy chọn, Unity Registry | Bước Addressables tự xuất hiện qua versionDefines |
 
 “Tự cài” là Package Manager tự lấy version trong dependency từ các registry của project, kể cả khi cài bằng Git URL. Dev cài Odin có license trước khi compile pack.
@@ -42,12 +42,12 @@ Dev thêm registry vào `Packages/manifest.json`:
     { "name": "RiseOn", "url": "https://upm.riseongamestudio.com", "scopes": ["com.riseon"] },
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.annulusgames", "com.cysharp"] }
   ],
-  "dependencies": { "com.riseon.bootstrapper": "1.0.0" }
+  "dependencies": { "com.riseon.bootstrapper": "2.0.0" }
 }
 ```
 <!-- /riseon:self-install -->
 
-Dev cài bằng registry theo cấu hình trên. Địa chỉ Git của pack: `https://github.com/riseongamestudio/Bootstrapper.git`, hoặc local `"com.riseon.bootstrapper": "file:D:/Unity/Projects/Bootstrapper"`. Người phát hành đọc [CONTRIBUTING](https://github.com/riseongamestudio/Bootstrapper/blob/v1.0.0/CONTRIBUTING.md).
+Dev cài bằng registry theo cấu hình trên. Địa chỉ Git của pack: `https://github.com/riseongamestudio/Bootstrapper.git`, hoặc local `"com.riseon.bootstrapper": "file:D:/Unity/Projects/Bootstrapper"`. Người phát hành đọc [CONTRIBUTING](https://github.com/riseongamestudio/Bootstrapper/blob/v2.0.0/CONTRIBUTING.md).
 
 ## Tổng quan
 
@@ -55,17 +55,21 @@ Dev cài bằng registry theo cấu hình trên. Địa chỉ Git của pack: `h
 
 Dependency mặc định chỉ mở sau `Succeeded`. Chủ bước có thể xác nhận hậu điều kiện của `Skipped`, `NotApplicable` hoặc `Degraded`. Lỗi chưa được xử lý giữ boot bị chặn. Retry làm lại nhánh phụ thuộc; Retry sau khi vào game chỉ làm lại nhánh nền.
 
-Dialog mặc định dùng Android AlertDialog/iOS UIAlertController. Editor vẽ giả lập trên Game view, sorting order **32760**. Dev chọn class `IBootDecisionWindow` trong settings. Lỗi cửa sổ riêng chuyển sang Native; Native lỗi giữ yêu cầu và ghi lỗi.
+Dialog mặc định dùng Android AlertDialog/iOS UIAlertController theo light/dark nền tảng. Editor giả lập bằng UI Toolkit trong Game view, theo skin Editor và cập nhật khi skin đổi; không tạo EventSystem. Dev chọn **Decision View Prefab** kế thừa `BootDecisionView` (có `UIDocument`) nếu muốn thay view người chơi thấy trong build thật; để trống dùng native. Pack tạo/hủy instance cho từng request/revision, clone PanelSettings và truyền nguyên `BootDecisionRequest` + cancellation token qua `IBootDecisionWindow.ShowAsync`. Tác giả view trả action thuộc request, dừng khi token hủy và tự hoàn tất animation trước khi trả kết quả. Base cập nhật class `boot-light`/`boot-dark`; tác giả viết USS cho các class này hoặc override `ApplyTheme(bool)`.
+
+Dev đặt UXML/USS/PanelSettings trong prefab root đang bật; root có một `BootDecisionView` và một UIDocument, không có Canvas/EventSystem. Pack không sửa PanelSettings asset. Lỗi view riêng vẫn ghi lỗi và chuyển sang Native; Native lỗi giữ yêu cầu, không tự chọn action. Editor stand-in không có picker prefab riêng.
+
+Dev sửa **Decision sorting order** (mặc định **32760**) và **Loading sorting order** (mặc định **10000**) trên trang settings. PanelSettings quyết định thứ tự panel; native dialog dùng OS ordering. Theo [Unity](https://docs.unity.com/en-us/engine/6000.3/manual/uitoolkits/uielements/uie-support-for-runtime-ui/uie-render-runtime-ui/uie-runtime-event-system), UITK chạy riêng không cần EventSystem component; khi game trộn uGUI/UITK, dev cấu hình module/actions phù hợp backend. Game tự gate raw gameplay input khi modal hiện.
 
 ## Hướng dẫn nhanh
 
 1. Dev mở trang Bootstrapper, bấm **Create Bootstrapper settings**, lưu `RiseOnBootstrapperSettings.asset` trong `Assets/Resources`.
-2. Nếu dùng scene loading, chọn loading đầu Build Profile và scene gameplay. Kéo [prefab loading](Runtime/Loading/BootLoading.prefab) vào loading; game thay art và gán Image/Text vào `BootLoadingView`.
+2. Nếu dùng scene loading, chọn loading đầu Build Profile và scene gameplay. Gán [prefab loading](Runtime/Loading/BootLoading.prefab) vào **Loading View Prefab** để pack tạo trong loading scene, hoặc để trống và đặt UI riêng trong scene. Loading chỉ vẽ nên giữ uGUI; game thay art và gán Image/Text vào `BootLoadingView`.
 3. Dev chọn chặn/nền, predecessor, trọng số, text và action. Cạnh bắt buộc chỉ đọc. Weight mặc định 1 biểu diễn kế hoạch, không ETA. Loading không in % khi còn giai đoạn bất định.
 4. Dev tạo bước bằng **Assets > Create > RiseOn > Boot Step** để tạo hai script bước/settings, tạo settings asset tương ứng trong Resources, rồi triển khai công việc thật; mẫu giữ lỗi NotImplementedException cho tới khi dev hiện thực. Giữ đúng một đối tượng bước static trong SDK; khai dependency bằng `declaration.Requires(OtherSdk.Boot)` và stage bằng enum.
 5. Tác giả bước cung cấp domain/code/phase, nội dung và action an toàn khi lỗi. Chỉ khai Retry khi attempt cũ settle/cleanup hoặc chạy lại an toàn. Continue/Skip phải xác minh hậu điều kiện trong `RecoverAsync`.
 
-Trang Bootstrapper chỉnh trực tiếp settings owner, có Undo. **Play from boot scene**, giả lập Normal/Failure/Slow và theme Native preview chỉ lưu trên máy. Validator yêu cầu loading đã chọn đứng đầu danh sách scene hiệu lực.
+Trang Bootstrapper chỉnh trực tiếp settings owner, có Undo. **Play from boot scene** và giả lập Normal/Failure/Slow chỉ lưu trên máy; theme preview theo skin Editor. Validator yêu cầu loading đã chọn đứng đầu danh sách scene hiệu lực.
 
 Play thẳng gameplay chạy boot dịch vụ; hai bước scene trả `Skipped(NotStartedFromLoadingScene)` có hậu điều kiện. Khi tích hợp Ads, dev chọn **Load first scene → Ads launch → Activate first scene**. Ads sở hữu luật privacy/eligibility/claim/show/closed.
 
@@ -80,7 +84,7 @@ Mặc định không minimum loading, timeout toàn boot hay tự Retry. Cờ ch
 | [Settings](Editor/README.md) | Dev cấu hình và inline editor |
 | [Loading](Runtime/Loading/README.md) | Dev gán UI và text |
 | [Bước dùng chung](Runtime/CommonSteps/README.md) | Dev chọn scene/shader/Addressables |
-| [Generator](https://github.com/riseongamestudio/Bootstrapper/blob/v1.0.0/Generator~/README.md) | Người bảo trì DLL và CI |
+| [Generator](https://github.com/riseongamestudio/Bootstrapper/blob/v2.0.0/Generator~/README.md) | Người bảo trì DLL và CI |
 | [Harness](Testing/README.md) | Tác giả pack kiểm bước cô lập |
 
 ## Lịch sử thay đổi

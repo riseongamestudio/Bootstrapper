@@ -23,6 +23,10 @@ namespace RiseOn.Bootstrapper {
         internal static async Task ExitAllAsync(BootContext context, CancellationToken token) {
             foreach (var view in FindObjectsByType<BootLoadingView>(FindObjectsSortMode.None)) await view.ExitAsync(context, token);
         }
+        protected virtual void Awake() {
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas != null) canvas.sortingOrder = BootSettings.Session.loadingSortingOrder;
+        }
         protected virtual void Reset() { SetupEditor(); }
         [ContextMenu("Setup Editor")]
         protected virtual void SetupEditor() {

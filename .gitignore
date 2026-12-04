@@ -7,3 +7,5 @@
 /CONTRIBUTING.md.meta
 /riseon-pack.json.meta
 /riseon-tooling.json.meta
+.DS_Store
+__pycache__/

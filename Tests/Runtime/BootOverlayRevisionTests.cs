@@ -8,7 +8,7 @@ using RiseOn.Bootstrapper.Testing;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
-using UnityEngine.UI;
+using UnityEngine.UIElements;
 
 namespace RiseOn.Bootstrapper.Tests {
     [PrebuildSetup("RiseOn.Bootstrapper.Testing.BootTestSetup")]
@@ -44,7 +44,7 @@ namespace RiseOn.Bootstrapper.Tests {
             var next = BootEditorOverlay.Show(Request(), replacement.Token);
             for (var i = 0; i < 4; i++) yield return null;
             Assert.That(task.IsCanceled, Is.True);
-            Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+            Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length, Is.Zero);
             Submit();
             var deadline = Time.realtimeSinceStartupAsDouble + 5;
             while (!next.IsCompleted && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
@@ -64,7 +64,7 @@ namespace RiseOn.Bootstrapper.Tests {
 
         private static IEnumerator CheckGroup(bool sceneInput) {
             Assert.That(EventSystem.current, Is.Null, "Start without a preexisting EventSystem.");
-            var scene = sceneInput ? (BootEditorOverlay.createInput?.Invoke() ?? new GameObject("Scene dialog input", typeof(EventSystem), typeof(StandaloneInputModule))) : null;
+            var scene = sceneInput ? new GameObject("Scene dialog input", typeof(EventSystem), typeof(StandaloneInputModule)) : null;
             if (scene != null) scene.name = "Scene dialog input";
             BootCatalog.RegisterStages(new[] { Stage.Run }, new[] { "Run" });
             var failure = BootResult.Failed(new BootFailure("OverlayTest", "Shared", "Run", "Unavailable", "Try again", new[] { BootAction.Retry }, group: "SharedRoot"));
@@ -78,7 +78,7 @@ namespace RiseOn.Bootstrapper.Tests {
             for (var i = 0; i < 3; i++) yield return null;
             var old = run.Snapshot.Decision;
             var input = EventSystem.current;
-            Assert.That(input, Is.Not.Null);
+            Assert.That(input, sceneInput ? Is.Not.Null : Is.Null);
             gate.SetResult(failure);
             LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Bootstrapper .* OverlayTest/Shared"));
             run.Tick();
@@ -86,9 +86,9 @@ namespace RiseOn.Bootstrapper.Tests {
             Assert.That(run.Snapshot.Decision.AffectedSteps.Count, Is.EqualTo(2));
             Assert.That(run.Answer(old, BootAction.Retry), Is.False);
             for (var i = 0; i < 4; i++) yield return null;
-            Assert.That(Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Count(x => x.name is "Bootstrapper Native dialog (Editor)"), Is.EqualTo(1));
+            Assert.That(Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None).Count(x => x.name is "Bootstrapper Native dialog (Editor)"), Is.EqualTo(1));
             Assert.That(EventSystem.current, Is.SameAs(input), "Replacement must retain the input it borrowed.");
-            Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+            Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length, Is.EqualTo(sceneInput ? 1 : 0));
             first.result = second.result = Task.FromResult(BootResult.Succeeded());
             Submit();
             var deadline = Time.realtimeSinceStartupAsDouble + 5;
@@ -103,18 +103,12 @@ namespace RiseOn.Bootstrapper.Tests {
         }
 
         private static void Submit() {
-            var input = EventSystem.current;
-            Assert.That(input, Is.Not.Null);
-            Assert.That(input.currentInputModule, Is.Not.Null);
-#if ENABLE_INPUT_SYSTEM
-            Assert.That(input.currentInputModule.GetType().Name, Is.EqualTo("InputSystemUIInputModule"));
-#else
-            Assert.That(input.currentInputModule, Is.TypeOf<StandaloneInputModule>());
-#endif
             var root = GameObject.Find("Bootstrapper Native dialog (Editor)");
-            var button = root.GetComponentInChildren<Button>();
-            input.SetSelectedGameObject(button.gameObject);
-            Assert.That(ExecuteEvents.Execute(input.currentSelectedGameObject, new BaseEventData(input), ExecuteEvents.submitHandler), Is.True);
+            var button = root.GetComponent<UIDocument>().rootVisualElement.Q<Button>();
+            Assert.That(button, Is.Not.Null);
+            button.Focus();
+            using var submit = NavigationSubmitEvent.GetPooled();
+            button.SendEvent(submit);
         }
 
         private static BootDecisionRequest Request() {

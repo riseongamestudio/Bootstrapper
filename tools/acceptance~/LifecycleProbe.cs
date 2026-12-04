@@ -18,6 +18,7 @@ internal static class LifecycleProbe {
     private static long session;
     private static int runs;
     private static bool reload;
+    private static bool sawLoadingView;
 
     static LifecycleProbe() {
         EditorApplication.playModeStateChanged += State;
@@ -32,7 +33,6 @@ internal static class LifecycleProbe {
             new GameObject("Gameplay camera", typeof(Camera));
             EditorSceneManager.SaveScene(level, Level);
             var boot = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>("Packages/com.riseon.bootstrapper/Runtime/Loading/BootLoading.prefab"));
             EditorSceneManager.SaveScene(boot, Boot);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Boot, true), new EditorBuildSettingsScene(Level, true) };
             var settings = (ScriptableObject)typeof(BootSdk).Assembly.GetType("RiseOn.Bootstrapper.BootSettings").GetProperty("Current", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
@@ -44,7 +44,8 @@ internal static class LifecycleProbe {
             var serialized = new SerializedObject(settings);
             serialized.FindProperty("loadingScene").stringValue = Boot;
             serialized.FindProperty("firstScene").stringValue = Level;
-            serialized.FindProperty("window").stringValue = "Assembly-CSharp:LifecycleWindow";
+            serialized.FindProperty("decisionViewPrefab").objectReferenceValue = null;
+            serialized.FindProperty("loadingViewPrefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>("Packages/com.riseon.bootstrapper/Runtime/Loading/BootLoading.prefab");
             serialized.ApplyModifiedPropertiesWithoutUndo(); AssetDatabase.SaveAssets();
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -72,7 +73,7 @@ internal static class LifecycleProbe {
                     EditorApplication.delayCall += () => EditorApplication.isPlaying = true;
                 } else {
                     SessionState.SetBool(Key, false);
-                    File.WriteAllText("../lifecycle-result.json", "{\"ok\":true,\"normalPlayAfterTests\":true,\"twoPlaysDomainReloadOff\":true,\"loopCount\":1,\"directLevelSkip\":true,\"sceneReloadSingleSession\":true,\"additiveSceneLoadActivate\":true,\"windowConstructedBeforeExecution\":true,\"markerClean\":true}");
+                    File.WriteAllText("../lifecycle-result.json", "{\"ok\":true,\"normalPlayAfterTests\":true,\"twoPlaysDomainReloadOff\":true,\"loopCount\":1,\"directLevelSkip\":true,\"sceneReloadSingleSession\":true,\"additiveSceneLoadActivate\":true,\"defaultNativeWindow\":true,\"markerClean\":true}");
                     EditorApplication.Exit(0);
                 }
             }
@@ -83,8 +84,8 @@ internal static class LifecycleProbe {
         if (!SessionState.GetBool(Key, false)) return;
         try {
             if (EditorApplication.timeSinceStartup > deadline) throw new TimeoutException("Lifecycle probe timed out. playing=" + EditorApplication.isPlaying + "; phase=" + phase + "; loop=" + LoopCount() + "; snapshot=" + BootSdk.Snapshot?.State + "; paused=" + BootSdk.Snapshot?.Paused + "; steps=" + string.Join(",", BootSdk.Snapshot?.Steps.Select(x => x.Name + ":" + x.State + ":" + x.Result?.Outcome) ?? Array.Empty<string>()));
+            if (EditorApplication.isPlaying && phase is 1 && UnityEngine.Object.FindFirstObjectByType<BootLoadingView>() != null) sawLoadingView = true;
             if (!EditorApplication.isPlaying || BootSdk.Snapshot == null || !BootSdk.Completed.IsCompletedSuccessfully) return;
-            if (!LifecycleStep.ConstructedBeforeExecution) throw new Exception("Configured custom window was not constructed before execution.");
             if (phase is 0 && !reload) {
                 if (!BootSdk.Snapshot.Steps.Where(x => x.Name is "Load first scene" || x.Name is "Activate first scene").All(x => x.Result?.Reason is "NotStartedFromLoadingScene")) throw new Exception("Direct-level scene steps did not skip with the explicit reason.");
                 session = BootSdk.Snapshot.Session; runs = LifecycleStep.Runs; reload = true;
@@ -95,6 +96,7 @@ internal static class LifecycleProbe {
                 if (BootSdk.Snapshot.Session != session || LifecycleStep.Runs != runs) throw new Exception("Scene reload restarted app boot.");
                 EditorApplication.isPlaying = false;
             } else if (SceneManager.GetActiveScene().path == Level && !SceneManager.GetSceneByPath(Boot).isLoaded) {
+                if (!sawLoadingView || UnityEngine.Object.FindFirstObjectByType<BootLoadingView>() != null) throw new Exception("Loading View Prefab was not created and cleaned up with the loading scene.");
                 if (BootSdk.Snapshot.Session <= session || LifecycleStep.Runs != runs + 1) throw new Exception("Second Play did not reset exactly once.");
                 if (!BootSdk.Snapshot.Steps.Where(x => x.Name is "Load first scene" || x.Name is "Activate first scene").All(x => x.Result?.Outcome is BootOutcome.Succeeded)) throw new Exception("Scene steps did not finish successfully.");
                 EditorApplication.isPlaying = false;

@@ -36,7 +36,29 @@ namespace RiseOn.Bootstrapper.Editor {
             }
             var owners = AssetFindUtils.Paths("t:BootSettings").Where(x => x.Replace('\\', '/').Contains("/Resources/") && System.IO.Path.GetFileNameWithoutExtension(x) is BootSettings.ResourcePath).ToArray();
             if (owners.Length > 1) foreach (var owner in owners) yield return new() { Message = "Keep exactly one RiseOnBootstrapperSettings asset in Resources: " + owner, Target = BootIssueTarget.Asset, Asset = owner };
-            if (!string.IsNullOrEmpty(settings.window) && !BootCatalog.editorWindows.ContainsKey(settings.window)) yield return new() { Message = "The selected decision window is missing for this build target.", Field = nameof(BootSettings.window) };
+            if (settings.decisionViewPrefab != null) {
+                var view = settings.decisionViewPrefab;
+                if (!PrefabUtility.IsPartOfPrefabAsset(view) || view.transform.parent != null || !view.gameObject.activeSelf || !view.enabled)
+                    yield return new() { Message = "Decision View Prefab must be an active prefab root with an enabled BootDecisionView.", Field = nameof(BootSettings.decisionViewPrefab) };
+                if (view.Document == null || view.Document.panelSettings == null || !view.Document.enabled || view.GetComponentsInChildren<UnityEngine.UIElements.UIDocument>(true).Length != 1)
+                    yield return new() { Message = "Decision View Prefab requires one enabled UIDocument with PanelSettings.", Field = nameof(BootSettings.decisionViewPrefab) };
+                if (view.GetComponentInChildren<Canvas>(true) != null || view.GetComponentInChildren<UnityEngine.EventSystems.EventSystem>(true) != null)
+                    yield return new() { Message = "Decision View Prefab must use UI Toolkit and must not contain a Canvas or EventSystem.", Field = nameof(BootSettings.decisionViewPrefab) };
+            }
+            if (settings.loadingViewPrefab != null) {
+                var view = settings.loadingViewPrefab;
+                if (!PrefabUtility.IsPartOfPrefabAsset(view) || view.transform.parent != null || !view.activeSelf || view.GetComponent<BootLoadingView>() == null)
+                    yield return new() { Message = "Loading View Prefab requires an active prefab root with BootLoadingView.", Field = nameof(BootSettings.loadingViewPrefab) };
+                if (view.GetComponentInChildren<UnityEngine.EventSystems.EventSystem>(true) != null)
+                    yield return new() { Message = "Loading View Prefab must not contain an EventSystem.", Field = nameof(BootSettings.loadingViewPrefab) };
+                if (view.GetComponentInChildren<UnityEngine.UI.Selectable>(true) != null)
+                    yield return new() { Message = "Loading View Prefab is passive; remove uGUI Selectable controls.", Field = nameof(BootSettings.loadingViewPrefab) };
+                if (string.IsNullOrEmpty(settings.loadingScene)) yield return new() { Message = "Choose a loading scene to use Loading View Prefab.", Field = nameof(BootSettings.loadingScene) };
+            }
+            if (settings.decisionSortingOrder < short.MinValue || settings.decisionSortingOrder > short.MaxValue)
+                yield return new() { Message = "Decision sorting order must fit Unity's sorting order range.", Field = nameof(BootSettings.decisionSortingOrder) };
+            if (settings.loadingSortingOrder < short.MinValue || settings.loadingSortingOrder > short.MaxValue)
+                yield return new() { Message = "Loading sorting order must fit Unity's sorting order range.", Field = nameof(BootSettings.loadingSortingOrder) };
             if (string.IsNullOrEmpty(settings.loadingScene)) yield break;
             var profile = BuildProfile.GetActiveBuildProfile();
             var scenes = profile != null && profile.overrideGlobalScenes ? profile.scenes : EditorBuildSettings.scenes;

@@ -32,12 +32,17 @@ namespace RiseOn.Bootstrapper {
                 if (string.IsNullOrEmpty(BootSettings.Current.firstScene)) yield return "Choose the first gameplay scene.";
                 else if (BootSettings.Current.firstScene == BootSettings.Current.loadingScene) yield return "Loading and gameplay must use different scenes.";
             }
+            private GameObject loadingView;
             public override async Task<BootResult> ExecuteAsync(BootContext context, CancellationToken token) {
                 context.Begin(LoadStage.Load);
                 startedFromLoading = FromLoading; session = context.Session;
                 if (!startedFromLoading) return BootResult.Skipped("NotStartedFromLoadingScene", true);
                 if (operation != null && !operation.isDone) throw new InvalidOperationException("A previous native scene load has not drained.");
                 loading = BootSettings.Session.loadingScene; destination = BootSettings.Session.firstScene;
+                if (BootSettings.Session.loadingViewPrefab != null && loadingView == null) {
+                    loadingView = UnityEngine.Object.Instantiate(BootSettings.Session.loadingViewPrefab);
+                    SceneManager.MoveGameObjectToScene(loadingView, SceneManager.GetSceneByPath(loading));
+                }
                 operation = SceneManager.LoadSceneAsync(destination, LoadSceneMode.Additive) ?? throw new InvalidOperationException("Unity did not create the scene load operation.");
                 operation.allowSceneActivation = false;
                 cleanup.Dispose();

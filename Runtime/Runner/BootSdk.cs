@@ -45,10 +45,7 @@ namespace RiseOn.Bootstrapper {
             IBootDecisionWindow window = null;
             var settings = BootSettings.Session;
             try {
-                if (!string.IsNullOrEmpty(settings.window)) {
-                    if (!BootCatalog.windows.TryGetValue(settings.window, out var factory)) plan.errors.Add("The selected decision window is missing.");
-                    else window = factory();
-                } else window = BootCatalog.native?.Invoke();
+                window = settings.decisionViewPrefab != null ? new PrefabBootWindow(settings.decisionViewPrefab, settings.decisionSortingOrder) : BootCatalog.native?.Invoke();
             } catch (Exception exception) {
                 Debug.LogError($"Bootstrapper decision window construction failed: {exception.GetType().Name}. Native will be used.");
             }

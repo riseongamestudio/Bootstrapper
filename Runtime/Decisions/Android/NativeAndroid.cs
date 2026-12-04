@@ -9,7 +9,16 @@ using UnityEngine.Scripting;
 namespace RiseOn.Bootstrapper {
     internal static class NativeAndroid {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
-        private static void Install() { if (Application.platform is RuntimePlatform.Android) NativeBootWindow.show = Show; }
+        private static void Install() {
+            if (Application.platform is not RuntimePlatform.Android) return;
+            NativeBootWindow.show = Show;
+            BootAppearance.readDark = () => {
+                using var bridge = new AndroidJavaClass("com.riseon.bootstrapper.Decision");
+                using var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = unity.GetStatic<AndroidJavaObject>("currentActivity");
+                return bridge.CallStatic<bool>("isDark", activity);
+            };
+        }
         private static Task<BootAction> Show(BootDecisionRequest request, CancellationToken token) {
             var callback = new Callback(request);
             using var bridge = new AndroidJavaClass("com.riseon.bootstrapper.Decision");

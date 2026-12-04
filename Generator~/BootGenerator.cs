@@ -33,9 +33,8 @@ namespace RiseOn.Bootstrapper.Generator {
             var index = 0;
             foreach (var type in types.OrderBy(x => x.ToDisplayString(), StringComparer.Ordinal)) {
                 var step = Derives(type, "RiseOn.Bootstrapper.BootStep");
-                var window = type.AllInterfaces.Any(x => x.ToDisplayString() is "RiseOn.Bootstrapper.IBootDecisionWindow");
                 var editorType = type.AllInterfaces.Any(x => x.ToDisplayString() is "RiseOn.Bootstrapper.Editor.IBootStepEditor");
-                if ((!step && !window && !editorType) || type.IsAbstract) continue;
+                if ((!step && !editorType) || type.IsAbstract) continue;
                 if (type.Arity > 0 || !Accessible(type)) { Error(type, "Concrete boot types must be nongeneric and accessible from generated code."); continue; }
                 var name = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 var members = types.SelectMany(x => x.GetMembers()).Where(x => x.IsStatic && Accessible(x.ContainingType) && x.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal)
@@ -51,7 +50,7 @@ namespace RiseOn.Bootstrapper.Generator {
                     } else factory = "new " + name + "()";
                 } else { Error(type, "Expose an accessible static object of this concrete type, or an accessible parameterless constructor."); continue; }
                 var id = Quote(compilation.AssemblyName + ":" + type.ToDisplayString());
-                registrations.Add(step ? "global::RiseOn.Bootstrapper.BootCatalog.Register(" + id + ", () => " + factory + ", editor);" : editorType ? "if (editor) global::RiseOn.Bootstrapper.Editor.BootEditorCatalog.Register(" + factory + ");" : "global::RiseOn.Bootstrapper.BootCatalog.RegisterWindow(" + id + ", () => " + factory + ", editor);");
+                registrations.Add(step ? "global::RiseOn.Bootstrapper.BootCatalog.Register(" + id + ", () => " + factory + ", editor);" : "if (editor) global::RiseOn.Bootstrapper.Editor.BootEditorCatalog.Register(" + factory + ");");
             }
             foreach (var stage in stages.OrderBy(x => x.ToDisplayString(), StringComparer.Ordinal)) {
                 var members = stage.GetMembers().OfType<IFieldSymbol>().Where(x => x.HasConstantValue).ToArray();

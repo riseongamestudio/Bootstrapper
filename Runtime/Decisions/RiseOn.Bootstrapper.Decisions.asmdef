@@ -3,7 +3,6 @@
   "rootNamespace": "RiseOn.Bootstrapper.Decisions",
   "references": [
     "RiseOn.Bootstrapper",
-    "Unity.ugui",
     "LitMotion"
   ],
   "includePlatforms": [],

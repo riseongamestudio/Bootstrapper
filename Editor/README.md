@@ -2,7 +2,7 @@
 
 [Về tổng quan](../README.md)
 
-Dev mở RiseOn > Bootstrapper > Settings để chọn scene/window, chặn/nền, predecessor, weight/text/action. Required chỉ đọc. Sửa có Undo và DeferredSave trên owner. Use measured active time as weights dùng mẫu Succeeded active hợp lệ; thiếu mẫu giữ weight và báo Console.
+Dev mở RiseOn > Bootstrapper > Settings để chọn scene, Decision View Prefab, Loading View Prefab và sorting order, chặn/nền, predecessor, weight/text/action. Required chỉ đọc. Sửa có Undo và DeferredSave trên owner. Use measured active time as weights dùng mẫu Succeeded active hợp lệ; thiếu mẫu giữ weight và báo Console.
 
 Tác giả pack viết IBootStepEditor trong assembly Editor tham chiếu Boot Editor để vẽ trường riêng. Generator dựng editor accessible và đăng ký catalog. Draw ghi Undo/deferred save trực tiếp SettingsOwner.
 
