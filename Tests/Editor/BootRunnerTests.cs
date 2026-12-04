@@ -1,0 +1,134 @@
+﻿using System;
+using System.Collections;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using RiseOn.Bootstrapper.Testing;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace RiseOn.Bootstrapper.Tests {
+    internal enum TestStage { Prepare, Finish }
+    internal class FakeStep : BootStep {
+        internal readonly BootStepSettings settings = new();
+        internal BootStep dependency;
+        internal Func<BootContext, CancellationToken, Task<BootResult>> execute;
+        internal string lane;
+        internal int runs;
+        public FakeStep() {
+            settings.Stages.Add(new("Prepare", "Preparing")); settings.Stages.Add(new("Finish", "Finishing"));
+        }
+        public override BootStepSettings Settings => settings;
+        public override UnityEngine.Object SettingsOwner => null;
+        public override string Lane => lane;
+        public override bool CanRetry => true;
+        public override void Declare(BootDeclaration declaration) { declaration.Stages<TestStage>(); if (dependency != null) declaration.Requires(dependency); }
+        public override Task<BootResult> ExecuteAsync(BootContext context, CancellationToken token) { runs++; context.Begin(TestStage.Prepare); return execute?.Invoke(context, token) ?? Task.FromResult(BootResult.Succeeded()); }
+        public override Task<BootResult> RecoverAsync(BootAction action, BootContext context, CancellationToken token) { return Task.FromResult(BootResult.Degraded("Cached", true)); }
+    }
+    internal class OtherStep : FakeStep { }
+    internal class ThirdStep : FakeStep { }
+    internal class FakeWindow : IBootDecisionWindow {
+        internal int shown;
+        internal TaskCompletionSource<BootAction> reply = new();
+        public Task<BootAction> ShowAsync(BootDecisionRequest request, CancellationToken token) { shown++; return reply.Task; }
+    }
+
+    [PrebuildSetup(typeof(BootTestSetup))]
+    public class BootRunnerTests {
+        [SetUp] public void Setup() { BootCatalog.RegisterStages(new[] { TestStage.Prepare, TestStage.Finish }, new[] { "Prepare", "Finish" }); }
+        
+        [Test] public void PreparedSnapshotExistsBeforeExecution() {
+            var step = new FakeStep(); using var run = new BootHarness(new FakeWindow(), step);
+            Assert.That(run.Snapshot.State, Is.EqualTo(BootRunState.Prepared)); Assert.That(step.runs, Is.Zero); Assert.That(run.Report.Attempts.Count, Is.EqualTo(1));
+        }
+        [Test] public void BlockingCompletionDoesNotWaitForBackground() {
+            var a = new FakeStep(); var b = new OtherStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task }; b.Settings.Background = true;
+            using var run = new BootHarness(new FakeWindow(), a, b); run.Start(); run.Tick(); run.Tick();
+            Assert.That(run.Completed.IsCompleted, Is.True); Assert.That(run.Snapshot.Steps[1].State, Is.EqualTo(BootState.Running));
+        }
+        [Test] public void IndependentBranchesInterleaveAndLaneExcludesContention() {
+            var gate = new TaskCompletionSource<BootResult>(); var a = new FakeStep { lane = "Heavy", execute = (_, _) => gate.Task }; var b = new OtherStep { lane = "Heavy" }; var c = new ThirdStep();
+            using var run = new BootHarness(new FakeWindow(), a, b, c); run.Start(); run.Tick();
+            Assert.That(a.runs, Is.EqualTo(1)); Assert.That(b.runs, Is.Zero); Assert.That(c.runs, Is.EqualTo(1));
+            gate.SetResult(BootResult.Succeeded()); run.Tick(); run.Tick(); Assert.That(b.runs, Is.EqualTo(1));
+        }
+        [TestCase(BootOutcome.Skipped)] [TestCase(BootOutcome.NotApplicable)] [TestCase(BootOutcome.Degraded)] [TestCase(BootOutcome.Failed)] [TestCase(BootOutcome.Canceled)]
+        public void OutcomeDoesNotImplyDependencyReadiness(BootOutcome outcome) {
+            if (outcome is BootOutcome.Canceled) LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Bootstrapper .* /Canceled"));
+            var a = new FakeStep { execute = (_, _) => Task.FromResult(Result(outcome)) }; var b = new OtherStep { dependency = a };
+            using var run = new BootHarness(new FakeWindow(), a, b); run.Start(); run.Tick(); run.Tick();
+            Assert.That(b.runs, Is.Zero); Assert.That(run.Completed.IsCompleted, Is.False);
+            static BootResult Result(BootOutcome outcome) { return outcome switch { BootOutcome.Skipped => BootResult.Skipped("NoFill"), BootOutcome.NotApplicable => BootResult.NotApplicable("Platform"), BootOutcome.Degraded => BootResult.Degraded("Default", false), BootOutcome.Canceled => BootResult.Canceled("Canceled"), _ => BootResult.Failed(Failure()) }; }
+        }
+        [Test] public void ExplicitPostconditionOpensDependents() {
+            var a = new FakeStep { execute = (_, _) => Task.FromResult(BootResult.Skipped("NotStartedFromLoadingScene", true)) }; var b = new OtherStep { dependency = a };
+            using var run = new BootHarness(new FakeWindow(), a, b); run.Start(); run.Tick(); run.Tick(); run.Tick(); Assert.That(run.Completed.IsCompleted, Is.True);
+        }
+        [TestCase("cycle")] [TestCase("self")] [TestCase("missing")] [TestCase("disabled")] [TestCase("background")] [TestCase("duplicate")] [TestCase("weight")] [TestCase("stage")] [TestCase("text")] [TestCase("action")]
+        public void InvalidPlansDoNotExecute(string problem) {
+            var a = new FakeStep(); var b = new OtherStep { dependency = a };
+            switch (problem) {
+                case "cycle": a.dependency = b; break; case "self": a.dependency = a; break; case "missing": a.dependency = new ThirdStep(); break;
+                case "disabled": a.Settings.Enabled = false; break; case "background": a.Settings.Background = true; break;
+                case "weight": a.Settings.Weight = float.NaN; break; case "stage": a.Settings.Stages.Clear(); break;
+                case "text": a.Settings.Stages[0].Text.Clear(); break; case "action": a.Settings.Actions.Add((BootAction)999); break;
+            }
+            using var run = problem is "duplicate" ? new BootHarness(new FakeWindow(), a, a) : new BootHarness(new FakeWindow(), a, b);
+            run.Start(); run.Tick(); Assert.That(run.Snapshot.State, Is.EqualTo(BootRunState.Invalid)); Assert.That(b.runs, Is.Zero); Assert.That(run.Snapshot.Errors.Count, Is.GreaterThan(0));
+        }
+        [Test] public void RetryReplacesAttemptTasksAndRejectsOldAnswer() {
+            var a = new FakeStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) }; var b = new OtherStep { dependency = a };
+            using var run = new BootHarness(new FakeWindow(), a, b); var first = a.WhenReady(); run.Start(); run.Tick(); run.Tick();
+            var request = run.Snapshot.Decision; Assert.That(first.Result.Outcome, Is.EqualTo(BootOutcome.Failed)); Assert.That(run.Answer(request, BootAction.Retry), Is.True);
+            a.execute = null; run.Tick(); Assert.That(a.WhenReady(), Is.Not.SameAs(first)); Assert.That(run.Answer(request, BootAction.Retry), Is.False);
+            run.Tick(); run.Tick(); Assert.That(run.Completed.IsCompleted, Is.True); Assert.That(run.Snapshot.Steps.All(x => x.Attempt is 2), Is.True);
+        }
+        [Test] public void IndependentErrorsHaveSerializedDecisionRequests() {
+            var a = new FakeStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) }; var b = new OtherStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) }; var window = new FakeWindow();
+            a.Settings.Actions.Add(BootAction.Continue);
+            using var run = new BootHarness(window, a, b); run.Start(); run.Tick(); run.Tick(); Assert.That(window.shown, Is.EqualTo(1));
+            Assert.That(run.Answer(run.Snapshot.Decision, BootAction.Continue), Is.True); run.Tick(); run.Tick(); Assert.That(window.shown, Is.EqualTo(2));
+        }
+        [Test] public void FailureWithoutAllowedActionsRemainsBlocking() {
+            var a = new FakeStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) }; a.Settings.Actions.Clear();
+            using var run = new BootHarness(new FakeWindow(), a); run.Start(); run.Tick(); run.Tick(); Assert.That(run.Snapshot.Decision.Choices, Is.Empty); Assert.That(run.Completed.IsCompleted, Is.False);
+        }
+        [Test] public void SettingsAreFrozenAndOldSnapshotsAreImmutable() {
+            var gate = new TaskCompletionSource<BootResult>(); var a = new FakeStep { execute = (_, _) => gate.Task };
+            using var run = new BootHarness(new FakeWindow(), a); var old = run.Snapshot; a.Settings.Background = true; run.Start(); run.Tick();
+            Assert.That(run.Snapshot.Steps[0].Background, Is.False); Assert.That(old.State, Is.EqualTo(BootRunState.Prepared)); Assert.That(old.Steps[0].State, Is.EqualTo(BootState.Pending));
+        }
+        [Test] public void SlowWarningDoesNotRetryOrComplete() {
+            var a = new FakeStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task }; a.Settings.SlowSeconds = 1;
+            using var run = new BootHarness(new FakeWindow(), a); run.Start(); run.Tick(); run.Tick(10); Assert.That(run.Snapshot.Steps[0].Slow, Is.True); Assert.That(run.Completed.IsCompleted, Is.False); Assert.That(a.runs, Is.EqualTo(1));
+        }
+        [Test] public void PauseExcludesTechnicalAndRotationTime() {
+            var a = new FakeStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task };
+            using var run = new BootHarness(new FakeWindow(), a); run.Start(); run.Tick(); var seconds = run.Snapshot.ActiveSeconds; run.Pause(true); run.Tick(90); Assert.That(run.Snapshot.ActiveSeconds, Is.EqualTo(seconds)); run.Pause(false); run.Tick(1); Assert.That(run.Snapshot.ActiveSeconds, Is.EqualTo(seconds + 1));
+        }
+        [Test] public void CancelingWaiterDoesNotCancelStep() {
+            var a = new FakeStep(); using var run = new BootHarness(new FakeWindow(), a); using var cancel = new CancellationTokenSource(); var waiter = a.WhenReady(cancel.Token); cancel.Cancel(); run.Start(); run.Tick(); run.Tick(); Assert.That(run.Completed.IsCompleted, Is.True); Assert.That(a.WhenReady().Result.Outcome, Is.EqualTo(BootOutcome.Succeeded));
+        }
+        [Test] public void InvalidFractionRejectsNonfiniteAndOutOfRangeValues() {
+            foreach (var value in new[] { float.NaN, float.PositiveInfinity, -1f, 2f }) {
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Bootstrapper .* Managed/System.ArgumentOutOfRangeException"));
+                var a = new FakeStep { execute = (context, _) => { context.Progress(value); return Task.FromResult(BootResult.Succeeded()); } };
+                using var run = new BootHarness(new FakeWindow(), a); run.Start(); run.Tick(); Assert.That(run.Snapshot.Steps[0].Result.Outcome, Is.EqualTo(BootOutcome.Failed));
+            }
+        }
+        [Test] public void UnknownDomainAndCodeRemainUnchanged() {
+            var a = new FakeStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) };
+            using var run = new BootHarness(new FakeWindow(), a); run.Start(); run.Tick(); run.Tick(); var failure = run.Report.Attempts[0].Result.Failure; Assert.That(failure.Domain, Is.EqualTo("Vendor.Unrecognized")); Assert.That(failure.Code, Is.EqualTo("-98765"));
+        }
+        [UnityTest] public IEnumerator WorkerProgressIsAppliedOnHarnessTick() {
+            var gate = new TaskCompletionSource<BootResult>(); BootContext captured = null;
+            var a = new FakeStep { execute = (context, _) => { captured = context; return gate.Task; } };
+            using var run = new BootHarness(new FakeWindow(), a); run.Start(); run.Tick(); run.Tick();
+            var worker = Task.Run(() => captured.Progress(.5f)); while (!worker.IsCompleted) yield return null;
+            Assert.That(run.Snapshot.Steps[0].Fraction, Is.Null); run.Tick(); Assert.That(run.Snapshot.Steps[0].Fraction, Is.EqualTo(.5f));
+        }
+        private static BootFailure Failure() { LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Bootstrapper .* Vendor.Unrecognized/-98765")); return new("Vendor.Unrecognized", "-98765", "Initialize", "Startup error", "A provider failed.", new[] { BootAction.Retry, BootAction.Continue }); }
+    }
+}

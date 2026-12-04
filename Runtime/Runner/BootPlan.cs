@@ -1,0 +1,120 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace RiseOn.Bootstrapper {
+    internal sealed class BootNode {
+        internal string id;
+        internal BootStep step;
+        internal BootStepSettings settings;
+        internal BootDeclaration declaration;
+        internal readonly List<BootNode> dependencies = new();
+    }
+    internal sealed class BootPlan {
+        internal readonly List<BootNode> nodes = new();
+        internal readonly List<string> errors = new();
+        internal readonly List<(string Message, string Step, string Field)> issues = new();
+        internal void AddError(string message, string step = null, string field = "Owner") {
+            errors.Add(message); issues.Add((message, step, field));
+        }
+
+        internal BootPlan(IEnumerable<(string Id, BootStep Step)> entries) {
+            foreach (var entry in entries) {
+                if (string.IsNullOrWhiteSpace(entry.Id) || nodes.Any(x => x.id == entry.Id || ReferenceEquals(x.step, entry.Step))) {
+                    AddError($"Duplicate or empty registration: {entry.Id}", entry.Id); continue;
+                }
+                try {
+                    var node = new BootNode { id = entry.Id, step = entry.Step, settings = entry.Step.Settings.Copy(), declaration = new() };
+                    entry.Step.Declare(node.declaration);
+                    nodes.Add(node);
+                } catch (Exception exception) { AddError($"{entry.Id}: {exception.Message}", entry.Id); }
+            }
+            foreach (var node in nodes) {
+                foreach (var required in node.declaration.required) {
+                    var dependency = nodes.FirstOrDefault(x => ReferenceEquals(x.step, required));
+                    if (dependency == null) AddError($"{node.id}: required step is missing ({required.Name}).", node.id, "After");
+                    else node.dependencies.Add(dependency);
+                }
+                foreach (var after in node.settings.After) {
+                    var dependency = nodes.FirstOrDefault(x => x.id == after);
+                    if (dependency == null) AddError($"{node.id}: configured predecessor is missing ({after}).", node.id, "After");
+                    else if (!node.dependencies.Contains(dependency)) node.dependencies.Add(dependency);
+                }
+                Validate(node);
+            }
+            var visited = new HashSet<BootNode>();
+            var path = new List<BootNode>();
+            foreach (var node in nodes) Visit(node, visited, path, this);
+
+            if (errors.Count is 0) {
+                var ordered = new List<BootNode>();
+                visited.Clear();
+                foreach (var node in nodes) Order(node, visited, ordered);
+                nodes.Clear(); nodes.AddRange(ordered);
+            }
+
+            static void Order(BootNode node, HashSet<BootNode> visited, List<BootNode> ordered) {
+                if (!visited.Add(node)) return;
+                foreach (var dependency in node.dependencies) Order(dependency, visited, ordered);
+                ordered.Add(node);
+            }
+
+            static void Visit(BootNode node, HashSet<BootNode> visited, List<BootNode> path, BootPlan plan) {
+                if (path.Contains(node)) {
+                    plan.AddError("Dependency cycle: " + string.Join(" -> ", path.Skip(path.IndexOf(node)).Append(node).Select(x => x.id)), node.id, "After");
+                    return;
+                }
+                if (!visited.Add(node)) return;
+                path.Add(node);
+                foreach (var dependency in node.dependencies) Visit(dependency, visited, path, plan);
+                path.RemoveAt(path.Count - 1);
+            }
+        }
+        internal static BootPlan Catalog() {
+            var entries = new List<(string, BootStep)>();
+            var constructionErrors = new List<(string Message, string Step)>();
+            foreach (var entry in BootCatalog.editor.Values) {
+                try { entries.Add((entry.id, entry.factory() ?? throw new InvalidOperationException("Factory returned null."))); }
+                catch (Exception exception) { constructionErrors.Add((entry.id + ": step construction failed (" + exception.GetType().Name + ").", entry.id)); }
+            }
+            var plan = new BootPlan(entries);
+            foreach (var error in constructionErrors) plan.AddError(error.Message, error.Step);
+            foreach (var error in BootCatalog.errors) plan.AddError(error);
+            return plan;
+        }
+        private void Validate(BootNode node) {
+            var settings = node.settings;
+            void Error(string message, string field = "Owner") { AddError($"{node.id}: {message}", node.id, field); }
+            if (!Positive(settings.Weight)) Error("Weight must be positive and finite.", "Weight");
+            if (!Positive(settings.SlowSeconds)) Error("Slow threshold must be positive and finite.", "SlowSeconds");
+            if (string.IsNullOrWhiteSpace(settings.FailureTitle)) Error("Error title is required.", nameof(BootStepSettings.FailureTitle));
+            if (string.IsNullOrWhiteSpace(settings.FailureMessage)) Error("Error message is required.", nameof(BootStepSettings.FailureMessage));
+            if (string.IsNullOrWhiteSpace(settings.WaitingText)) Error("Player-wait text is required.", nameof(BootStepSettings.WaitingText));
+            if (node.dependencies.Contains(node)) Error("A step cannot depend on itself.", "After");
+            if (settings.After.Distinct().Count() != settings.After.Count) Error("Duplicate optional predecessor.", "After");
+            foreach (var dependency in node.dependencies) {
+                if (settings.Enabled && !dependency.settings.Enabled) Error($"Enabled step requires disabled step {dependency.id}.", "After");
+                if (settings.Enabled && !settings.Background && dependency.settings.Background) Error($"Blocking step waits for background step {dependency.id}.", "Background");
+            }
+            if (node.declaration.stages.Count is 0) Error("Declare a nonempty stage enum.", "Owner");
+            if (node.declaration.stages.Select(x => x.value).Distinct().Count() != node.declaration.stages.Count) Error("Stage enum values must be unique.", "Owner");
+            if (settings.Stages.Select(x => x.Key).Distinct().Count() != settings.Stages.Count) Error("Duplicate stage settings.", "Stages");
+            foreach (var stage in node.declaration.stages) {
+                var value = settings.Stages.FirstOrDefault(x => x.Key == stage.Key);
+                if (value == null) { Error($"Missing stage settings: {stage.Key}.", "Stages"); continue; }
+                if (!Positive(value.Weight)) Error($"Stage {stage.Key}: weight must be positive and finite.", "Stages." + stage.Key + ".Weight");
+                if (value.Text.Count is 0) Error($"Stage {stage.Key}: text is required.", "Stages." + stage.Key + ".Add");
+                for (var i = 0; i < value.Text.Count; i++) if (string.IsNullOrWhiteSpace(value.Text[i])) Error($"Stage {stage.Key}: text is required.", "Stages." + stage.Key + ".Text." + i);
+            }
+            if (settings.Stages.Any(x => !node.declaration.stages.Any(s => s.Key == x.Key))) Error("Settings contain an undeclared stage.", "Stages");
+            if (settings.Actions.Distinct().Count() != settings.Actions.Count) Error("Duplicate action.", "Actions");
+            foreach (var action in settings.Actions) {
+                if (action is not (BootAction.Retry or BootAction.Continue or BootAction.Skip)) Error("Unknown action.", "Actions");
+                if (string.IsNullOrWhiteSpace(settings.Label(action))) Error($"{action}: button label is required.", "Actions." + action + ".Label");
+            }
+            try { foreach (var message in node.step.Validate()) Error(message); }
+            catch (Exception exception) { Error("Step validation failed: " + exception.Message); }
+        }
+        internal static bool Positive(float value) { return value > 0 && !float.IsNaN(value) && !float.IsInfinity(value); }
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "RiseOn.Bootstrapper.Decisions.InputSystem",
+  "rootNamespace": "RiseOn.Bootstrapper.Decisions.InputSystem",
+  "references": ["RiseOn.Bootstrapper.Decisions", "Unity.ugui", "Unity.InputSystem"],
+  "includePlatforms": ["Editor"],
+  "defineConstraints": ["ODIN_INSPECTOR", "ENABLE_INPUT_SYSTEM", "BOOTSTRAPPER_SUPPORT_INPUT_SYSTEM"],
+  "versionDefines": [{"name": "com.unity.inputsystem", "expression": "1.0.0", "define": "BOOTSTRAPPER_SUPPORT_INPUT_SYSTEM"}],
+  "autoReferenced": true
+}

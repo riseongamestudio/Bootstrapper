@@ -1,0 +1,15 @@
+{
+  "name": "RiseOn.Bootstrapper.Decisions",
+  "rootNamespace": "RiseOn.Bootstrapper.Decisions",
+  "references": [
+    "RiseOn.Bootstrapper",
+    "Unity.ugui",
+    "LitMotion"
+  ],
+  "includePlatforms": [],
+  "defineConstraints": [
+    "ODIN_INSPECTOR"
+  ],
+  "versionDefines": [],
+  "autoReferenced": true
+}

@@ -1,0 +1,27 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace RiseOn.Bootstrapper {
+    public interface IBootDecisionWindow {
+        Task<BootAction> ShowAsync(BootDecisionRequest request, CancellationToken token);
+    }
+    public sealed class BootDecisionChoice {
+        public BootAction Action { get; }
+        public string Label { get; }
+        internal BootDecisionChoice(BootAction action, string label) { Action = action; Label = label; }
+    }
+    public sealed class BootDecisionRequest {
+        public long Session { get; internal set; }
+        public string Step { get; internal set; }
+        public int Attempt { get; internal set; }
+        public long Failure { get; internal set; }
+        public string Group { get; internal set; }
+        public long Revision { get; internal set; }
+        public string Title { get; internal set; }
+        public string Message { get; internal set; }
+        public IReadOnlyList<BootDecisionChoice> Choices { get; internal set; } = Array.Empty<BootDecisionChoice>();
+        public IReadOnlyList<string> AffectedSteps { get; internal set; } = Array.Empty<string>();
+    }
+}

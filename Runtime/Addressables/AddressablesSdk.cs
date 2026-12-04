@@ -1,0 +1,32 @@
+﻿using System;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
+
+namespace RiseOn.Bootstrapper {
+    public static class AddressablesSdk {
+        public static InitializeStep Boot { get; } = new();
+        public enum Stage { Initialize }
+        public class InitializeStep : BootStep {
+            public override BootStepSettings Settings => BootSettings.Current.addressables;
+            public override UnityEngine.Object SettingsOwner => BootSettings.Current;
+            public override string Name => "Initialize Addressables";
+            public override void Declare(BootDeclaration declaration) { declaration.Stages<Stage>(); }
+            public override async Task<BootResult> ExecuteAsync(BootContext context, CancellationToken token) {
+                context.Begin(Stage.Initialize);
+                var handle = Addressables.InitializeAsync(false);
+                try {
+                    while (!handle.IsDone) { token.ThrowIfCancellationRequested(); context.Progress(handle.PercentComplete); await context.NextFrame(token); }
+                    if (handle.Status is not AsyncOperationStatus.Succeeded) throw handle.OperationException ?? new InvalidOperationException("Addressables initialization failed.");
+                    return BootResult.Succeeded();
+                } finally {
+                    if (handle.IsValid()) {
+                        if (handle.IsDone) Addressables.Release(handle);
+                        else handle.Completed += finished => Addressables.Release(finished);
+                    }
+                }
+            }
+        }
+    }
+}

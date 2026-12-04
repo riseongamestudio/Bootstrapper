@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "repository": "riseongamestudio/Bootstrapper",
+  "packages": [
+    {
+      "name": "com.riseon.bootstrapper",
+      "path": ".",
+      "namespace": "RiseOn.Bootstrapper"
+    }
+  ]
+}

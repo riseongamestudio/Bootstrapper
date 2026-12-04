@@ -1,0 +1,14 @@
+using RiseOn.Bootstrapper;
+using UnityEngine;
+
+[CreateAssetMenu(fileName = "#SCRIPTNAME#Settings", menuName = "RiseOn/#SCRIPTNAME# Settings")]
+public sealed class #SCRIPTNAME#Settings : ScriptableObject {
+    private static #SCRIPTNAME#Settings current;
+    [SerializeField] internal BootStepSettings boot = CreateBoot();
+    public static #SCRIPTNAME#Settings Current => current != null ? current : current = Resources.Load<#SCRIPTNAME#Settings>(nameof(#SCRIPTNAME#Settings)) ?? throw new System.InvalidOperationException("Create #SCRIPTNAME#Settings in a Resources folder.");
+    private static BootStepSettings CreateBoot() {
+        var settings = new BootStepSettings();
+        settings.Stages.Add(new(nameof(#SCRIPTNAME#Stage.Initialize), "Preparing content"));
+        return settings;
+    }
+}

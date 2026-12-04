@@ -1,0 +1,22 @@
+﻿using System;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace RiseOn.Bootstrapper.Testing {
+    public sealed class BootHarness : IDisposable {
+        private readonly BootSession session;
+        private double time;
+        public BootSnapshot Snapshot => session.Snapshot;
+        public BootReport Report => session.Report;
+        public Task Completed => session.Completed;
+        public BootHarness(IBootDecisionWindow window, params BootStep[] steps) {
+            var plan = new BootPlan(steps.Select(x => (x.GetType().FullName, x)));
+            session = new BootSession(1, plan, window, () => window, () => time);
+        }
+        public void Start() { session.Start(); }
+        public void Tick(double seconds = .016) { time += seconds; session.Tick(); }
+        public void Pause(bool value) { session.Paused = value; }
+        public bool Answer(BootDecisionRequest request, BootAction action) { return session.Answer(request, action); }
+        public void Dispose() { session.Dispose(); }
+    }
+}

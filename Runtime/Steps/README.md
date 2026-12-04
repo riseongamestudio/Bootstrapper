@@ -1,0 +1,11 @@
+# Bước có kiểu
+
+[Về tổng quan](../../README.md)
+
+Tác giả pack khai một đối tượng concrete BootStep trong SDK, ví dụ SomeSdk.Boot. Getter chỉ trả đối tượng. Generator dùng chính reference đó; nếu không có static reference, generator giữ một instance qua constructor accessible không tham số.
+
+Settings và SettingsOwner trỏ asset Resources của pack/game. Declare chỉ khai Requires(OtherSdk.Boot) và Stages<StageEnum>(). Text/weight có một entry cho mỗi enum member với giá trị duy nhất. ExecuteAsync báo Begin(Stage.X), Progress(0..1) hoặc Indeterminate(). Callback worker báo state qua context; Unity API phải ở Unity thread.
+
+Consumer await SomeSdk.Boot.WhenReady() lấy outcome attempt hiện tại, rồi kiểm capability. Hủy waiter không hủy step. Sau Retry gọi lại để lấy task attempt mới. API pack khi chưa ready phải trả lỗi rõ.
+
+Tác giả lỗi cung cấp domain/code/phase, title/message và action hợp lệ. Settings chỉ thu hẹp action. Retry cần CanRetry; Continue/Skip gọi RecoverAsync với hậu điều kiện thật. Degraded cần nguồn, Skipped/NotApplicable cần lý do. Exception gốc giữ trong report; consumer không log/upload payload nhạy cảm.
