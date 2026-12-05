@@ -42,12 +42,12 @@ Dev thêm registry vào `Packages/manifest.json`:
     { "name": "RiseOn", "url": "https://upm.riseongamestudio.com", "scopes": ["com.riseon"] },
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.annulusgames", "com.cysharp"] }
   ],
-  "dependencies": { "com.riseon.bootstrapper": "2.0.0" }
+  "dependencies": { "com.riseon.bootstrapper": "3.0.0" }
 }
 ```
 <!-- /riseon:self-install -->
 
-Dev cài bằng registry theo cấu hình trên. Địa chỉ Git của pack: `https://github.com/riseongamestudio/Bootstrapper.git`, hoặc local `"com.riseon.bootstrapper": "file:D:/Unity/Projects/Bootstrapper"`. Người phát hành đọc [CONTRIBUTING](https://github.com/riseongamestudio/Bootstrapper/blob/v2.0.0/CONTRIBUTING.md).
+Dev cài bằng registry theo cấu hình trên. Địa chỉ Git của pack: `https://github.com/riseongamestudio/Bootstrapper.git`, hoặc local `"com.riseon.bootstrapper": "file:D:/Unity/Projects/Bootstrapper"`. Người phát hành đọc [CONTRIBUTING](https://github.com/riseongamestudio/Bootstrapper/blob/v3.0.0/CONTRIBUTING.md).
 
 ## Tổng quan
 
@@ -84,7 +84,7 @@ Mặc định không minimum loading, timeout toàn boot hay tự Retry. Cờ ch
 | [Settings](Editor/README.md) | Dev cấu hình và inline editor |
 | [Loading](Runtime/Loading/README.md) | Dev gán UI và text |
 | [Bước dùng chung](Runtime/CommonSteps/README.md) | Dev chọn shader/Addressables |
-| [Generator](https://github.com/riseongamestudio/Bootstrapper/blob/v2.0.0/Generator~/README.md) | Người bảo trì DLL và CI |
+| [Generator](https://github.com/riseongamestudio/Bootstrapper/blob/v3.0.0/Generator~/README.md) | Người bảo trì DLL và CI |
 | [Harness](Testing/README.md) | Tác giả pack kiểm bước cô lập |
 
 ## Lịch sử thay đổi

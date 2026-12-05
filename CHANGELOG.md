@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-Version đề xuất cho người phát hành: **3.0.0** (major).
+## [3.0.0] - 2026-12-06
 
 ### Changed
 
