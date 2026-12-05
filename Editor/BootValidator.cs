@@ -6,7 +6,6 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 using RiseOn.Utils.Editor;
-using UnityEditor.Build.Profile;
 
 namespace RiseOn.Bootstrapper.Editor {
     internal enum BootIssueTarget { Settings, BuildProfile, Asset }
@@ -19,7 +18,6 @@ namespace RiseOn.Bootstrapper.Editor {
         public int callbackOrder => 0;
         public void OnPreprocessBuild(BuildReport report) {
             if (BootSdk.testMarker?.Invoke() is true) return;
-            if (report != null && report.summary.platform is not (BuildTarget.Android or BuildTarget.iOS)) throw new BuildFailedException("Bootstrapper Player builds support Android and iOS. Editor preview is available for development.");
             var errors = Errors().ToArray();
             if (errors.Length > 0) throw new BuildFailedException("Bootstrapper:\n" + string.Join("\n", errors));
         }
@@ -45,26 +43,10 @@ namespace RiseOn.Bootstrapper.Editor {
                 if (view.GetComponentInChildren<Canvas>(true) != null || view.GetComponentInChildren<UnityEngine.EventSystems.EventSystem>(true) != null)
                     yield return new() { Message = "Decision View Prefab must use UI Toolkit and must not contain a Canvas or EventSystem.", Field = nameof(BootSettings.decisionViewPrefab) };
             }
-            if (settings.loadingViewPrefab != null) {
-                var view = settings.loadingViewPrefab;
-                if (!PrefabUtility.IsPartOfPrefabAsset(view) || view.transform.parent != null || !view.activeSelf || view.GetComponent<BootLoadingView>() == null)
-                    yield return new() { Message = "Loading View Prefab requires an active prefab root with BootLoadingView.", Field = nameof(BootSettings.loadingViewPrefab) };
-                if (view.GetComponentInChildren<UnityEngine.EventSystems.EventSystem>(true) != null)
-                    yield return new() { Message = "Loading View Prefab must not contain an EventSystem.", Field = nameof(BootSettings.loadingViewPrefab) };
-                if (view.GetComponentInChildren<UnityEngine.UI.Selectable>(true) != null)
-                    yield return new() { Message = "Loading View Prefab is passive; remove uGUI Selectable controls.", Field = nameof(BootSettings.loadingViewPrefab) };
-                if (string.IsNullOrEmpty(settings.loadingScene)) yield return new() { Message = "Choose a loading scene to use Loading View Prefab.", Field = nameof(BootSettings.loadingScene) };
-            }
             if (settings.decisionSortingOrder < short.MinValue || settings.decisionSortingOrder > short.MaxValue)
                 yield return new() { Message = "Decision sorting order must fit Unity's sorting order range.", Field = nameof(BootSettings.decisionSortingOrder) };
             if (settings.loadingSortingOrder < short.MinValue || settings.loadingSortingOrder > short.MaxValue)
                 yield return new() { Message = "Loading sorting order must fit Unity's sorting order range.", Field = nameof(BootSettings.loadingSortingOrder) };
-            if (string.IsNullOrEmpty(settings.loadingScene)) yield break;
-            var profile = BuildProfile.GetActiveBuildProfile();
-            var scenes = profile != null && profile.overrideGlobalScenes ? profile.scenes : EditorBuildSettings.scenes;
-            if (scenes.Length is 0 || scenes.FirstOrDefault(x => x.enabled)?.path != settings.loadingScene) yield return new() { Message = "The configured loading scene must be the first enabled scene in the effective Build Profile.", Target = BootIssueTarget.BuildProfile, Asset = AssetDatabase.GetAssetPath(profile) };
-            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(settings.loadingScene) == null) yield return new() { Message = "The loading scene is missing.", Field = nameof(BootSettings.loadingScene) };
-            if (!scenes.Any(x => x.enabled && x.path == settings.firstScene)) yield return new() { Message = "The first gameplay scene must be enabled in the effective Build Profile.", Target = BootIssueTarget.BuildProfile, Asset = AssetDatabase.GetAssetPath(profile) };
         }
     }
 }

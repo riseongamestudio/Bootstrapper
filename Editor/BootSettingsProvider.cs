@@ -67,21 +67,14 @@ namespace RiseOn.Bootstrapper.Editor {
                 if (GUILayout.Button(issue.Button)) ShowIssue(issue);
             }
             if (!AssetDatabase.Contains(settings)) {
-                EditorGUILayout.HelpBox("Create project settings to save the common scene steps and decision window.", MessageType.Info);
+                EditorGUILayout.HelpBox("Create project settings to save startup steps and the decision window.", MessageType.Info);
                 if (GUILayout.Button("Create Bootstrapper settings")) CreateAsset();
             }
-            using (var section = Section.Foldout("Bootstrapper.Common", "Startup", "Choose a loading scene only when the project uses one.")) {
+            using (var section = Section.Foldout("Bootstrapper.Common", "Startup", "Scene owns scene loading. Configure its startup pair here when Scene is installed.")) {
                 if (section.Open) {
-                    Mark(null, nameof(BootSettings.loadingScene));
-                    SceneField("Loading scene", settings.loadingScene, path => Change(settings, () => settings.loadingScene = path));
-                    Mark(null, nameof(BootSettings.firstScene));
-                    SceneField("First gameplay scene", settings.firstScene, path => Change(settings, () => settings.firstScene = path));
                     Mark(null, nameof(BootSettings.decisionViewPrefab));
                     var decision = (BootDecisionView)EditorGUI.ObjectField(FieldRect(new GUIContent("Decision View Prefab", "Decision View Prefab: optional UIDocument view shown in Player builds. Empty uses native dialogs on devices and UI Toolkit simulation in Editor.")), settings.decisionViewPrefab, typeof(BootDecisionView), false);
                     if (decision != settings.decisionViewPrefab) Change(settings, () => settings.decisionViewPrefab = decision);
-                    Mark(null, nameof(BootSettings.loadingViewPrefab));
-                    var loading = (GameObject)EditorGUI.ObjectField(FieldRect(new GUIContent("Loading View Prefab", "Loading View Prefab: optional passive BootLoadingView instantiated in the configured loading scene. Empty keeps the scene's own loading UI.")), settings.loadingViewPrefab, typeof(GameObject), false);
-                    if (loading != settings.loadingViewPrefab) Change(settings, () => settings.loadingViewPrefab = loading);
                     Mark(null, nameof(BootSettings.decisionSortingOrder));
                     var decisionOrder = EditorGUI.IntField(FieldRect(new GUIContent("Decision sorting order", "Decision sorting order: default 32760. Applies to Editor simulation and custom UIDocument panels; native dialogs use OS ordering.")), settings.decisionSortingOrder);
                     if (decisionOrder != settings.decisionSortingOrder) Change(settings, () => settings.decisionSortingOrder = decisionOrder);
@@ -157,13 +150,6 @@ namespace RiseOn.Bootstrapper.Editor {
                 }
                 foreach (var editor in BootEditorCatalog.editors.Where(x => x.Supports(node.step))) editor.Draw(node.step);
                 ChoiceFieldUtils.Value(new GUIContent("Editor simulation"), new[] { ("Normal", 0), ("Failure", 1), ("Slow", 2) }, EditorPrefs.GetInt("RiseOn.Bootstrapper.Simulation." + node.id), value => EditorPrefs.SetInt("RiseOn.Bootstrapper.Simulation." + node.id, value));
-            }
-            using (var section = Section.Foldout("Bootstrapper.Editor", "This computer", "Editor preferences are not included in Player builds.")) {
-                if (section.Open) {
-                    var play = EditorPrefs.GetBool("RiseOn.Bootstrapper.PlayFromBoot");
-                    var next = EditorGUILayout.Toggle("Play from boot scene", play);
-                    if (next != play) { EditorPrefs.SetBool("RiseOn.Bootstrapper.PlayFromBoot", next); BootEditorSetup.SetPlayScene(next); }
-                }
             }
             using (var section = Section.Foldout("Bootstrapper.Report", "Latest run", "Includes unfinished attempts and background work.")) {
                 if (section.Open) {
@@ -253,13 +239,15 @@ namespace RiseOn.Bootstrapper.Editor {
             if (picked != scene) changed(picked == null ? "" : AssetDatabase.GetAssetPath(picked));
         }
         internal static void CreateAsset() {
-            var path = EditorUtility.SaveFilePanelInProject("Create Bootstrapper settings", "RiseOnBootstrapperSettings", "asset", "Save in a Resources folder.", "Assets");
-            if (string.IsNullOrEmpty(path)) return;
-            if (!path.Replace('\\', '/').Contains("/Resources/") || System.IO.Path.GetFileNameWithoutExtension(path) is not BootSettings.ResourcePath) {
-                Debug.LogError("Bootstrapper settings must be named RiseOnBootstrapperSettings and saved in a Resources folder."); return;
-            }
-            var settings = BootSettings.Current; settings.hideFlags = HideFlags.None;
-            AssetDatabase.CreateAsset(settings, path); AssetDatabase.SaveAssets();
+            var settings = BootSettings.Current;
+            if (AssetDatabase.Contains(settings)) return;
+            const string directory = "Assets/RiseOn/Bootstrapper/Resources";
+            const string path = directory + "/" + BootSettings.ResourcePath + ".asset";
+            if (System.IO.File.Exists(path)) throw new InvalidOperationException("A different asset already exists at " + path);
+            System.IO.Directory.CreateDirectory(directory);
+            AssetDatabase.Refresh();
+            settings.hideFlags = HideFlags.None;
+            AssetDatabase.CreateAsset(settings, path); AssetDatabase.SaveAssetIfDirty(settings);
         }
         private void DrawStages(UnityEngine.Object owner, BootStepSettings settings, string step) {
             foreach (var stage in settings.Stages) {

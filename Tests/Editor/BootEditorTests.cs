@@ -10,56 +10,25 @@ namespace RiseOn.Bootstrapper.Tests {
     public class BootEditorTests {
         [Test] public void GeneratedProductionCatalogContainsSharedStepsAcrossAssemblies() {
             var plan = BootPlan.Catalog();
-            Assert.That(plan.nodes.Any(x => ReferenceEquals(x.step, SceneSdk.Boot.Load)), Is.True);
-            Assert.That(plan.nodes.Any(x => ReferenceEquals(x.step, SceneSdk.Boot.Activate)), Is.True);
             Assert.That(plan.nodes.Any(x => ReferenceEquals(x.step, ShaderSdk.Boot)), Is.True);
             Assert.That(BootCatalog.native, Is.Not.Null);
         }
 
-        [TestCase(false)] [TestCase(true)]
-        public void LoadingSceneMustBeEnabledAndFirst(bool disabled) {
-            var settings = BootSettings.Current;
-            var previousLoading = settings.loadingScene; var previousFirst = settings.firstScene;
-            var previousScenes = EditorBuildSettings.scenes;
-            try {
-                settings.loadingScene = "Assets/BootValidatorMissingScene.unity";
-                settings.firstScene = "Assets/BootValidatorGameplay.unity";
-                EditorBuildSettings.scenes = disabled
-                    ? new[] { new EditorBuildSettingsScene(settings.loadingScene, false), new EditorBuildSettingsScene(settings.firstScene, true) }
-                    : new[] { new EditorBuildSettingsScene(settings.firstScene, true), new EditorBuildSettingsScene(settings.loadingScene, true) };
-                Assert.That(BootValidator.ConfigurationErrors().Any(x => x.Contains("first enabled scene")), Is.True);
-                Assert.That(BootValidator.ConfigurationErrors().Any(x => x.Contains("loading scene is missing")), Is.True);
-            } finally {
-                settings.loadingScene = previousLoading; settings.firstScene = previousFirst;
-                EditorBuildSettings.scenes = previousScenes;
-            }
+        [Test] public void CatalogDoesNotOwnSceneLoading() {
+            Assert.That(BootPlan.Catalog().nodes.Any(x => x.step.GetType().Assembly.GetName().Name.StartsWith("RiseOn.Bootstrapper") && x.step.Lane is "SceneQueue"), Is.False);
         }
 
-        [Test] public void LoadingPrefabCannotAddInteractiveUGUIControls() {
-            var settings = BootSettings.Current;
-            var previous = settings.loadingViewPrefab;
-            var root = new UnityEngine.GameObject("Passive loading fixture", typeof(UnityEngine.Canvas), typeof(BootLoadingView));
-            var path = AssetDatabase.GenerateUniqueAssetPath("Assets/BootLoadingValidation.prefab");
+        [Test] public void SettingsButtonCreatesCanonicalAssetAndIsIdempotent() {
+            const string path = "Assets/RiseOn/Bootstrapper/Resources/RiseOnBootstrapperSettings.asset";
+            var existed = System.IO.File.Exists(path);
             try {
-                new UnityEngine.GameObject("Action", typeof(UnityEngine.RectTransform), typeof(UnityEngine.UI.Button)).transform.SetParent(root.transform);
-                settings.loadingViewPrefab = PrefabUtility.SaveAsPrefabAsset(root, path);
-                Assert.That(BootValidator.ConfigurationIssues().Any(x => x.Field == nameof(BootSettings.loadingViewPrefab) && x.Message.Contains("passive")), Is.True);
-            } finally {
-                settings.loadingViewPrefab = previous;
-                UnityEngine.Object.DestroyImmediate(root);
-                AssetDatabase.DeleteAsset(path);
-            }
-        }
-
-        [Test] public void GameWithoutLoadingSceneIsValid() {
-            var settings = BootSettings.Current;
-            var previous = settings.loadingScene;
-            var previousView = settings.loadingViewPrefab;
-            try {
-                settings.loadingScene = "";
-                settings.loadingViewPrefab = null;
-                Assert.That(BootValidator.ConfigurationErrors().Any(x => x.Contains("scene")), Is.False);
-            } finally { settings.loadingScene = previous; settings.loadingViewPrefab = previousView; }
+                BootSettingsProvider.CreateAsset();
+                var guid = AssetDatabase.AssetPathToGUID(path);
+                Assert.That(guid, Is.Not.Empty);
+                Assert.That(AssetDatabase.GetAssetPath(BootSettings.Current), Is.EqualTo(path));
+                BootSettingsProvider.CreateAsset();
+                Assert.That(AssetDatabase.AssetPathToGUID(path), Is.EqualTo(guid));
+            } finally { if (!existed) { AssetDatabase.DeleteAsset(path); BootSettings.Clear(); } }
         }
 
         [Test] public void TestBuildMarkerDoesNotConstructTheRealAppPlan() {
@@ -76,17 +45,17 @@ namespace RiseOn.Bootstrapper.Tests {
 
         [Test] public void FrozenRunSettingsLeaveTheOwnerAssetEditable() {
             var owner = BootSettings.Current;
-            var path = owner.firstScene;
-            owner.firstScene = "Assets/FrozenFixture.unity";
+            var previous = owner.loadingSortingOrder;
+            owner.loadingSortingOrder = 10001;
             BootSettings.Freeze();
             var frozen = BootSettings.Session;
             try {
-                owner.firstScene = "Assets/ChangedForNextRun.unity";
+                owner.loadingSortingOrder = 10002;
                 Assert.That(BootSettings.Current, Is.SameAs(owner));
                 Assert.That(BootSettings.Session, Is.SameAs(frozen));
-                Assert.That(frozen.firstScene, Is.EqualTo("Assets/FrozenFixture.unity"));
+                Assert.That(frozen.loadingSortingOrder, Is.EqualTo(10001));
                 Assert.That(frozen, Is.Not.SameAs(owner));
-            } finally { owner.firstScene = path; UnityEngine.Object.DestroyImmediate(frozen); }
+            } finally { owner.loadingSortingOrder = previous; UnityEngine.Object.DestroyImmediate(frozen); }
         }
     }
 }

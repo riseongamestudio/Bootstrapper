@@ -30,14 +30,13 @@ python tools/riseon.py check --root . --all --worktree --json-output D:/Temp/boo
 
 Người kiểm cài requirements do bootstrap trả về. Test package thêm `testables: ["com.riseon.bootstrapper"]` vào manifest bản chép, chạy `-runTests -testPlatform EditMode` rồi PlayMode với `-testResults` và timeout. Profile no-odin phải chỉ có diagnostic needs Odin Inspector; đây là gate yêu cầu, không phải pack chạy được thiếu Odin. Người kiểm chép meta Unity sinh trong LocalPackages về source, giữ GUID. Không đưa SDK có license, sandbox hay log vào package.
 
-Người kiểm dùng probe trong `tools/acceptance~` cho Play thường sau test, hai lần Play tắt domain reload, scene reload/activation/cancellation, Player compile và menu tạo hai script. Thư mục này không được Unity import hoặc xuất vào package. Chạy sau khi đã tạo bản chép Odin bằng recipe trên, với package nằm trong LocalPackages của bản chép:
+Người kiểm dùng EditMode/PlayMode tests cho vòng đời Boot; kiểm scene reload/activation/cancellation bằng tests của Scene khi cài pack đó. Người kiểm dùng probe trong `tools/acceptance~` cho Player compile và menu tạo hai script. Thư mục này không được Unity import hoặc xuất vào package. Chạy sau khi đã tạo bản chép Odin bằng recipe trên, với package nằm trong LocalPackages của bản chép:
 
 ```powershell
-python tools/acceptance~/run.py --project D:/Temp/bootstrapper-check --unity 'C:/Program Files/Unity/Hub/Editor/6000.3.19f1/Editor/Unity.exe' --case lifecycle --timeout 600
 python tools/acceptance~/run.py --project D:/Temp/bootstrapper-check --unity 'C:/Program Files/Unity/Hub/Editor/6000.3.19f1/Editor/Unity.exe' --case targets --timeout 600
 ```
 
-Người kiểm chạy case `template` trên một bản chép Odin khác còn trống; case `addressables` cần cài Addressables 2.7.6+ trong bản chép; `sandbox` xác nhận đủ DLL sau compile bản chép PackageSandbox. Case `settings` thử chụp trang Bootstrapper bằng batchmode và ghi lý do nếu Unity không tạo SettingsWindow. Probe lifecycle tạo scene/settings test trong Assets của bản chép; không chạy probe trên project làm việc thật. Log và JSON nằm ở thư mục cha project. Các probe Editor có reflection chẩn đoán để đọc state nội bộ, được tách khỏi runtime package.
+Người kiểm chạy case `template` trên một bản chép Odin khác còn trống; case `addressables` cần cài Addressables 2.7.6+ trong bản chép; `sandbox` xác nhận đủ DLL sau compile bản chép PackageSandbox. Người kiểm chỉ chạy case `settings` trên desktop Win32 riêng bằng công cụ hidden desktop của UPM; không SwitchDesktop hoặc chạy cửa sổ chụp trên desktop người dùng. Case này thử chụp trang Bootstrapper bằng batchmode và ghi lý do nếu Unity không tạo SettingsWindow. Người kiểm không chạy probe trên project làm việc thật. Log và JSON nằm ở thư mục cha project. Các probe Editor có reflection chẩn đoán để đọc state nội bộ, được tách khỏi runtime package.
 
 Người kiểm native chạy thiết bị Android/iOS: dialog, callback, Back, pause/resume, stripping IL2CPP, manifest/plist/framework và collection defaults. Editor và compile Player chưa xác nhận native runtime. Chỉ log metadata allowlist; report giữ exception gốc cho chẩn đoán tại chỗ, consumer không gửi nguyên payload lên analytics.
 

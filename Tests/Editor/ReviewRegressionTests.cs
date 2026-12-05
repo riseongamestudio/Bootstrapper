@@ -51,20 +51,20 @@ namespace RiseOn.Bootstrapper.Tests {
 
         [Test] public void SettingsUndoRefreshesValidationAndCopiedPlan() {
             var owner = BootSettings.Current;
-            var initial = owner.load.Weight;
+            var initial = owner.warmup.Weight;
             var provider = new BootSettingsProvider();
             provider.OnActivate("", null);
             try {
                 Undo.IncrementCurrentGroup();
-                typeof(BootSettingsProvider).GetMethod("Change", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(provider, new object[] { owner, (Action)(() => owner.load.Weight = 7) });
+                typeof(BootSettingsProvider).GetMethod("Change", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(provider, new object[] { owner, (Action)(() => owner.warmup.Weight = 7) });
                 Undo.FlushUndoRecordObjects();
                 Undo.PerformUndo();
                 var plan = (BootPlan)typeof(BootSettingsProvider).GetField("plan", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(provider);
-                var copied = plan.nodes.Single(x => ReferenceEquals(x.step, SceneSdk.Boot.Load)).settings.Weight;
-                TestContext.WriteLine("owner after Undo=" + owner.load.Weight + "; copied plan=" + copied);
-                Assert.That(owner.load.Weight, Is.EqualTo(initial), "Undo must restore the owner.");
-                Assert.That(copied, Is.EqualTo(owner.load.Weight), "The settings page must validate and calculate contribution from the restored owner.");
-            } finally { provider.OnDeactivate(); owner.load.Weight = initial; Undo.ClearUndo(owner); }
+                var copied = plan.nodes.Single(x => ReferenceEquals(x.step, ShaderSdk.Boot)).settings.Weight;
+                TestContext.WriteLine("owner after Undo=" + owner.warmup.Weight + "; copied plan=" + copied);
+                Assert.That(owner.warmup.Weight, Is.EqualTo(initial), "Undo must restore the owner.");
+                Assert.That(copied, Is.EqualTo(owner.warmup.Weight), "The settings page must validate and calculate contribution from the restored owner.");
+            } finally { provider.OnDeactivate(); owner.warmup.Weight = initial; Undo.ClearUndo(owner); }
         }
 
         [Test] public void FailureJoiningAnOpenGroupUpdatesItsRequest() {
@@ -98,20 +98,20 @@ namespace RiseOn.Bootstrapper.Tests {
         [Test] public void UndoDependencyRefreshesCycleErrorsAndRedoRestoresThem() {
             var owner = BootSettings.Current;
             var provider = new BootSettingsProvider();
-            var previous = owner.load.After.ToArray();
+            var previous = owner.warmup.After.ToArray();
             provider.OnActivate("", null);
             try {
                 var plan = BootPlan.Catalog();
-                var activate = plan.nodes.Single(x => ReferenceEquals(x.step, SceneSdk.Boot.Activate)).id;
+                var activate = plan.nodes.Single(x => ReferenceEquals(x.step, ShaderSdk.Boot)).id;
                 Undo.IncrementCurrentGroup();
-                typeof(BootSettingsProvider).GetMethod("Change", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(provider, new object[] { owner, (Action)(() => owner.load.After.Add(activate)) });
+                typeof(BootSettingsProvider).GetMethod("Change", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(provider, new object[] { owner, (Action)(() => owner.warmup.After.Add(activate)) });
                 Undo.FlushUndoRecordObjects();
                 Assert.That(ReadPlan(provider).errors.Any(x => x.Contains("cycle")), Is.True);
                 Undo.PerformUndo();
                 Assert.That(ReadPlan(provider).errors.Any(x => x.Contains("cycle")), Is.False);
                 Undo.PerformRedo();
                 Assert.That(ReadPlan(provider).errors.Any(x => x.Contains("cycle")), Is.True);
-            } finally { provider.OnDeactivate(); owner.load.After.Clear(); owner.load.After.AddRange(previous); Undo.ClearUndo(owner); }
+            } finally { provider.OnDeactivate(); owner.warmup.After.Clear(); owner.warmup.After.AddRange(previous); Undo.ClearUndo(owner); }
 
             static BootPlan ReadPlan(BootSettingsProvider provider) { return (BootPlan)typeof(BootSettingsProvider).GetField("plan", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(provider); }
         }
@@ -141,15 +141,13 @@ namespace RiseOn.Bootstrapper.Tests {
             Assert.That(plan.issues.Select(x => x.Message), Is.EqualTo(plan.errors));
         }
 
-        [Test] public void ConfigurationIssuesPointToBuildProfilesAndSceneFields() {
+        [Test] public void ConfigurationIssuesPointToDecisionFields() {
             var owner = BootSettings.Current;
-            var previous = owner.loadingScene;
+            var previous = owner.decisionSortingOrder;
             try {
-                owner.loadingScene = "Assets/MissingNavigationFixture.unity";
-                var issues = BootValidator.ConfigurationIssues().ToArray();
-                Assert.That(issues.Any(x => x.Target is BootIssueTarget.BuildProfile), Is.True);
-                Assert.That(issues.Any(x => x.Field is nameof(BootSettings.loadingScene)), Is.True);
-            } finally { owner.loadingScene = previous; }
+                owner.decisionSortingOrder = int.MaxValue;
+                Assert.That(BootValidator.ConfigurationIssues().Any(x => x.Field is nameof(BootSettings.decisionSortingOrder)), Is.True);
+            } finally { owner.decisionSortingOrder = previous; }
         }
 
         [TestCase(BootAction.Retry)] [TestCase(BootAction.Continue)] [TestCase(BootAction.Skip)]
@@ -228,7 +226,7 @@ namespace RiseOn.Bootstrapper.Tests {
             var provider = new BootSettingsProvider();
             provider.OnActivate("", null);
             try {
-                var node = BootPlan.Catalog().nodes.Single(x => ReferenceEquals(x.step, SceneSdk.Boot.Load));
+                var node = BootPlan.Catalog().nodes.Single(x => ReferenceEquals(x.step, ShaderSdk.Boot));
                 SessionState.SetBool("Bootstrapper.Step." + node.id, false);
                 provider.ShowIssue(new BootValidationIssue { Step = node.id, Field = "Weight" });
                 Assert.That(SessionState.GetBool("Bootstrapper.Step." + node.id, false), Is.True);

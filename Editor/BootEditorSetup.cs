@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEditor.ProjectWindowCallback;
 using UnityEngine;
 
@@ -23,16 +22,12 @@ namespace RiseOn.Bootstrapper.Editor {
                         EditorApplication.isPlaying = false;
                         return;
                     }
-                    SetPlayScene(EditorPrefs.GetBool("RiseOn.Bootstrapper.PlayFromBoot"));
                 }
                 if (state is PlayModeStateChange.ExitingPlayMode) BootSdk.Stop();
             };
         }
         private static Dictionary<string, (int, double)> Simulations() {
             return BootCatalog.editor.Keys.ToDictionary(x => x, x => (EditorPrefs.GetInt("RiseOn.Bootstrapper.Simulation." + x), 10d));
-        }
-        internal static void SetPlayScene(bool enabled) {
-            EditorSceneManager.playModeStartScene = enabled ? AssetDatabase.LoadAssetAtPath<SceneAsset>(BootSettings.Current.loadingScene) : null;
         }
         [MenuItem("Assets/Create/RiseOn/Boot Step", false, 100)]
         private static void CreateStep() {

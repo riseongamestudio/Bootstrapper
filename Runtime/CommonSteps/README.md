@@ -2,10 +2,8 @@
 
 [Về tổng quan](../../README.md)
 
-Dev chọn scene trên Bootstrapper: SceneSdk.Boot.Load load additive, giữ activation ở .9; SceneSdk.Boot.Activate phụ thuộc Load, mở gate, đợi frame đầu, gỡ loading sau fade. Ngoài scene loading cả hai skip có hậu điều kiện. Không đặt operation cần scene queue sau Load trước Activate vì Unity giữ queue khi activation bị gate.
+Dev chọn ShaderVariantCollection để bật ShaderSdk.Boot. Warmup mặc định tắt, lane HeavyLocal, tiến độ theo số collection. Dev profile collection thực vì một lần WarmUp có thể gây frame dài.
 
-Dev chọn ShaderVariantCollection để bật ShaderSdk.Boot. Warmup mặc định tắt, lane HeavyLocal, tiến độ theo số collection. Một lần WarmUp vẫn có thể gây frame dài, cần profile collection thực.
+Dev cài Addressables 2.7.6+ để dùng AddressablesSdk.Boot qua versionDefines. Bước giữ/release initialization handle cả khi lỗi/hủy; dev đọc PercentComplete như tiến độ operation, không phải bytes.
 
-Có Addressables 2.7.6+ thì AddressablesSdk.Boot xuất hiện qua versionDefines. Bước giữ/release initialization handle cả khi lỗi/hủy; PercentComplete là tiến độ operation, không bytes.
-
-Có Ads launch thì chọn Load làm predecessor của launch, launch làm predecessor của Activate. Ads sở hữu eligibility/claim/show/closed và skip ngoài loading. Không thêm dependency lên mediation nền.
+Dev cài RiseOn Scene để dùng scene API và cặp SceneSdk.Boot.Load / Activate. Bootstrapper chỉ điều phối, không đăng ký scene step. Dev đặt mọi thao tác cần Unity scene queue trước Load hoặc sau Activate vì Load giữ native activation gate.

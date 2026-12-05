@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+Version đề xuất cho người phát hành: **3.0.0** (major).
+
+### Changed
+
+- Dev dùng duy nhất `RiseOn.Scene.SceneSdk` cho scene API và cặp Boot Load/Activate; Bootstrapper chỉ điều phối, giữ nguyên contract BootStep/BootDeclaration/BootContext/BootResult.
+- Dev tạo settings bằng một nút tại `Assets/RiseOn/Bootstrapper/Resources/RiseOnBootstrapperSettings.asset`; tool không mở native save picker và không di chuyển asset cũ.
+- Dev build Android/iOS/desktop/WebGL qua cùng validator cấu hình, không có chặn theo target. Native decision dialog vẫn dành cho Android/iOS; desktop/WebGL dùng Decision View Prefab khi cần hỏi người chơi.
+- Dev cài Utils tối thiểu 5.1.1, khớp phiên bản được kiểm cùng đợt.
+- Dev chạy loading mẫu và custom Decision View trên Windows theo app theme, không gọi bridge mobile. Tác giả cả hai loại view override `ReadTheme()` để cung cấp theme riêng; `null` giữ nguyên giao diện prefab trên macOS/Linux/WebGL. Dev chỉ đọc `IsDark` khi view có nguồn theme; lỗi đọc OS vẫn được báo.
+
+### Nâng cấp (breaking)
+
+- Dev bỏ `RiseOn.Bootstrapper.SceneSdk`, cài Scene và dùng `RiseOn.Scene.SceneSdk.Boot.Load` / `.Activate` cho predecessor. Dev cấu hình loading/đích/LoadingSceneBinding/BootLoadingExit trong owner Scene trên trang Bootstrapper; không còn scene settings, Loading View Prefab hoặc Play from boot scene của Bootstrapper.
+- Dev đặt BootLoadingView prefab trực tiếp trong loading scene nếu cần tiến độ; Scene quản lý việc rời loading. Dev dùng Play Mode Start Scene của Unity khi muốn ép play từ loading.
+- Dev chuyển settings cũ từ `Assets/Resources/RiseOnBootstrapperSettings.asset` sang đường dẫn chuẩn bằng Project window, giữ `.meta`; tool không tự chuyển. Tác giả pack tiếp tục dùng nguyên contract BootStep.
+
 ## [2.0.0] - 2026-12-05
 
 ### Changed

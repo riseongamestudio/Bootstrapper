@@ -7,14 +7,16 @@ namespace RiseOn.Bootstrapper {
     [RequireComponent(typeof(UIDocument))]
     public abstract class BootDecisionView : MonoBehaviour, IBootDecisionWindow {
         public UIDocument Document => GetComponent<UIDocument>();
-        public bool IsDark => BootAppearance.IsDark;
+        public bool IsDark => ReadTheme() ?? throw new System.InvalidOperationException("This view owns its appearance. Override ReadTheme to expose a light/dark theme.");
+        /// <summary>Return null to preserve authored styling; otherwise return the current light/dark preference.</summary>
+        protected virtual bool? ReadTheme() { return BootAppearance.Read(); }
         private bool? dark;
         public abstract Task<BootAction> ShowAsync(BootDecisionRequest request, CancellationToken token);
         protected virtual void Update() {
-            var value = IsDark;
-            if (dark == value) return;
+            var value = ReadTheme();
+            if (!value.HasValue || dark == value) return;
             dark = value;
-            ApplyTheme(value);
+            ApplyTheme(value.Value);
         }
         protected virtual void ApplyTheme(bool value) {
             Document.rootVisualElement.EnableInClassList("boot-dark", value);

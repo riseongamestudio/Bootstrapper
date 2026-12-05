@@ -8,11 +8,11 @@ using UnityEngine.TestTools;
 namespace RiseOn.Bootstrapper.Testing {
     public sealed class BootTestSetup : IPrebuildSetup, IPostBuildCleanup {
         private const string Key = "RiseOn.Bootstrapper.TestRun";
-        private const string Marker = "Assets/Resources/RiseOnBootstrapperTestRun.txt";
+        private const string Marker = "Assets/RiseOn/Bootstrapper/Resources/RiseOnBootstrapperTestRun.txt";
         public void Setup() {
             SessionState.SetBool(Key, true);
             if (File.Exists(Marker) && File.ReadAllText(Marker) is not "Bootstrapper isolated test run") throw new InvalidOperationException("A Bootstrapper test marker already exists; clean the previous test run first.");
-            Directory.CreateDirectory("Assets/Resources");
+            Directory.CreateDirectory("Assets/RiseOn/Bootstrapper/Resources");
             File.WriteAllText(Marker, "Bootstrapper isolated test run");
             AssetDatabase.ImportAsset(Marker, ImportAssetOptions.ForceSynchronousImport);
             BootSdk.testMarker = () => SessionState.GetBool(Key, false);

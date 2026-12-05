@@ -11,7 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', type=Path, required=True)
     parser.add_argument('--unity', type=Path, required=True)
-    parser.add_argument('--case', choices=['lifecycle', 'targets', 'addressables', 'template', 'sandbox', 'settings'], required=True)
+    parser.add_argument('--case', choices=['targets', 'addressables', 'template', 'sandbox', 'settings'], required=True)
     parser.add_argument('--timeout', type=int, default=600)
     args = parser.parse_args()
     project = args.project.resolve()
@@ -28,7 +28,6 @@ def main():
     if args.timeout <= 0:
         raise ValueError('Use a positive timeout.')
     cases = {
-        'lifecycle': [('LifecycleProbe', 'Run'), ('SceneCancellationProbe', 'Run')],
         'targets': [('PlayerCompileProbe', 'Run'), ('PlayerCompileProbe', 'Run', '-bootIOS')],
         'addressables': [('AddressablesProbe', 'Run')],
         'template': [('TemplateProbe', 'Generate'), ('TemplateProbe', 'Verify')],
@@ -37,8 +36,6 @@ def main():
     }
     steps = cases[args.case]
     scripts = {step[0] + '.cs' for step in steps}
-    if args.case == 'lifecycle':
-        shutil.copy2(Path(__file__).with_name('LifecycleFixture.cs'), project/'Assets/LifecycleFixture.cs')
     editor = project/'Assets/Editor'
     editor.mkdir(parents=True, exist_ok=True)
     for name in scripts:

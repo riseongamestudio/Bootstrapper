@@ -60,13 +60,8 @@ namespace RiseOn.Bootstrapper {
         private static BootSettings current;
         private static BootSettings frozen;
         [SerializeField] internal BootDecisionView decisionViewPrefab;
-        [SerializeField] internal GameObject loadingViewPrefab;
         [SerializeField] internal int decisionSortingOrder = 32760;
         [SerializeField] internal int loadingSortingOrder = 10000;
-        [SerializeField] internal string loadingScene;
-        [SerializeField] internal string firstScene;
-        [SerializeField] internal BootStepSettings load = Stage("Load", "Loading scene");
-        [SerializeField] internal BootStepSettings activate = Stage("Activate", "Opening scene");
         [SerializeField] internal BootStepSettings addressables = Stage("Initialize", "Preparing content");
         [SerializeField] internal BootStepSettings warmup = Warmup();
         [SerializeField] internal List<ShaderVariantCollection> shaders = new();
