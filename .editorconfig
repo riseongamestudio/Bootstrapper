@@ -4,3 +4,7 @@ root = true
 charset = utf-8-bom
 end_of_line = crlf
 insert_final_newline = false
+
+[*.{prefab,asset,unity,mat,controller,anim,overridecontroller,mask,playable,rendertexture,guiskin,physicmaterial,physicsmaterial2d,flare,lighting,terrainlayer,spriteatlas,preset,meta,uxml,uss}]
+charset = utf-8
+insert_final_newline = true

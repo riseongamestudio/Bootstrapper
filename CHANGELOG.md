@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-07
+
+### Fixed
+
+- Dev cài Bootstrapper từ registry có thể import và dùng `BootLoading.prefab` trong project Unity sạch; prefab giữ newline cuối đúng định dạng YAML.
+
+
 ## [3.0.0] - 2026-12-06
 
 ### Changed

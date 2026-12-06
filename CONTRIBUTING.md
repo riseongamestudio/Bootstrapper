@@ -1,6 +1,6 @@
 # Đóng góp Bootstrapper
 
-Tác giả/reviewer đọc bộ luật pack revision 1 tại [UPM CONTRIBUTING](https://github.com/riseongamestudio/upm/blob/ff69c5357f5e028e0d39af6b556d6f68cce08109/CONTRIBUTING.md), [code](https://github.com/riseongamestudio/upm/blob/ff69c5357f5e028e0d39af6b556d6f68cce08109/docs/standards/code.md), [Editor UI](https://github.com/riseongamestudio/upm/blob/ff69c5357f5e028e0d39af6b556d6f68cce08109/docs/standards/editor-ui.md) và [release](https://github.com/riseongamestudio/upm/blob/ff69c5357f5e028e0d39af6b556d6f68cce08109/docs/standards/release.md).
+Tác giả/reviewer đọc bộ luật pack revision 1 tại [UPM CONTRIBUTING](https://github.com/riseongamestudio/upm/blob/d48f25874de220c0e2c6544dbd7966d0ec37eae7/CONTRIBUTING.md), [code](https://github.com/riseongamestudio/upm/blob/d48f25874de220c0e2c6544dbd7966d0ec37eae7/docs/standards/code.md), [Editor UI](https://github.com/riseongamestudio/upm/blob/d48f25874de220c0e2c6544dbd7966d0ec37eae7/docs/standards/editor-ui.md) và [release](https://github.com/riseongamestudio/upm/blob/d48f25874de220c0e2c6544dbd7966d0ec37eae7/docs/standards/release.md).
 
 Tác giả giữ C# BOM, CRLF, không newline cuối; comment American English, const PascalCase, field private/internal lowerCamelCase. Mọi asmdef gate ODIN_INSPECTOR trừ Requirements. Public chỉ cho consumer hoặc extension thật. API đổi thì migration trực tiếp và semver major, không shim. Không tự init dịch vụ, sửa game, đổi Build Profile hoặc chọn thay người chơi để che lỗi.
 
