@@ -42,7 +42,7 @@ Dev thêm registry vào `Packages/manifest.json`:
     { "name": "RiseOn", "url": "https://upm.riseongamestudio.com", "scopes": ["com.riseon"] },
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.annulusgames", "com.cysharp"] }
   ],
-  "dependencies": { "com.riseon.bootstrapper": "3.0.1" }
+  "dependencies": { "com.riseon.bootstrapper": "3.1.0" }
 }
 ```
 <!-- /riseon:self-install -->
