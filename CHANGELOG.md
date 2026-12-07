@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Thay đổi
+
+- Tác giả bước bàn giao gameplay dùng `BootDeclaration.RequiresBlockingSteps()` để graph tự đợi mọi step đang bật và không Background; dev xem dependency Required trên settings, sửa vòng phụ thuộc hoặc handoff Background trước khi chạy. API bổ sung không đổi contract step hiện có.
+
 ## [3.0.1] - 2026-12-07
 
 ### Fixed

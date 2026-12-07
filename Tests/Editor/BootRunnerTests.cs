@@ -16,6 +16,7 @@ namespace RiseOn.Bootstrapper.Tests {
         internal Func<BootContext, CancellationToken, Task<BootResult>> execute;
         internal string lane;
         internal int runs;
+        internal bool handoff;
         public FakeStep() {
             settings.Stages.Add(new("Prepare", "Preparing")); settings.Stages.Add(new("Finish", "Finishing"));
         }
@@ -23,7 +24,7 @@ namespace RiseOn.Bootstrapper.Tests {
         public override UnityEngine.Object SettingsOwner => null;
         public override string Lane => lane;
         public override bool CanRetry => true;
-        public override void Declare(BootDeclaration declaration) { declaration.Stages<TestStage>(); if (dependency != null) declaration.Requires(dependency); }
+        public override void Declare(BootDeclaration declaration) { declaration.Stages<TestStage>(); if (dependency != null) declaration.Requires(dependency); if (handoff) declaration.RequiresBlockingSteps(); }
         public override Task<BootResult> ExecuteAsync(BootContext context, CancellationToken token) { runs++; context.Begin(TestStage.Prepare); return execute?.Invoke(context, token) ?? Task.FromResult(BootResult.Succeeded()); }
         public override Task<BootResult> RecoverAsync(BootAction action, BootContext context, CancellationToken token) { return Task.FromResult(BootResult.Degraded("Cached", true)); }
     }
@@ -48,6 +49,42 @@ namespace RiseOn.Bootstrapper.Tests {
             using var run = new BootHarness(new FakeWindow(), a, b); run.Start(); run.Tick(); run.Tick();
             Assert.That(run.Completed.IsCompleted, Is.True); Assert.That(run.Snapshot.Steps[1].State, Is.EqualTo(BootState.Running));
         }
+        [Test] public void GameplayHandoffWaitsForBlockingButNotBackgroundOrDisabledSteps() {
+            var gate = new TaskCompletionSource<BootResult>();
+            var required = new FakeStep { execute = (_, _) => gate.Task };
+            var handoff = new OtherStep { handoff = true };
+            var background = new ThirdStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task };
+            background.Settings.Background = true;
+            var disabled = new DisabledStep(); disabled.Settings.Enabled = false;
+            using var run = new BootHarness(null, handoff, required, background, disabled);
+            run.Start(); run.Tick(); run.Tick();
+            Assert.That(required.runs, Is.EqualTo(1)); Assert.That(background.runs, Is.EqualTo(1));
+            Assert.That(disabled.runs, Is.Zero); Assert.That(handoff.runs, Is.Zero);
+            gate.SetResult(BootResult.Succeeded()); run.Tick(); run.Tick(); run.Tick();
+            Assert.That(handoff.runs, Is.EqualTo(1)); Assert.That(run.Completed.IsCompleted, Is.True);
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void GameplayHandoffRejectsCycleAndBackgroundConfiguration(bool background) {
+            var handoff = new OtherStep { handoff = true };
+            var required = new FakeStep();
+            if (background) handoff.Settings.Background = true;
+            else required.dependency = handoff;
+            using var run = new BootHarness(null, required, handoff);
+            run.Start(); run.Tick();
+            Assert.That(run.Snapshot.State, Is.EqualTo(BootRunState.Invalid));
+            Assert.That(run.Snapshot.Errors.Any(x => x.Contains(background ? "handoff must be blocking" : "Dependency cycle")), Is.True);
+            Assert.That(handoff.runs, Is.Zero); Assert.That(required.runs, Is.Zero);
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void GameplayHandoffKeepsUnmetPostconditionBlocking(bool failed) {
+            var required = new FakeStep { execute = (_, _) => Task.FromResult(failed ? BootResult.Failed(Failure()) : BootResult.Skipped("No decision")) };
+            var handoff = new OtherStep { handoff = true };
+            using var run = new BootHarness(new FakeWindow(), required, handoff);
+            run.Start(); run.Tick(); run.Tick();
+            Assert.That(handoff.runs, Is.Zero); Assert.That(run.Completed.IsCompleted, Is.False);
+            Assert.That(run.Snapshot.Steps.Single(x => x.Name == handoff.Name).State, Is.EqualTo(BootState.BlockedByDependency));
+        }
+        internal class DisabledStep : FakeStep { }
         [Test] public void IndependentBranchesInterleaveAndLaneExcludesContention() {
             var gate = new TaskCompletionSource<BootResult>(); var a = new FakeStep { lane = "Heavy", execute = (_, _) => gate.Task }; var b = new OtherStep { lane = "Heavy" }; var c = new ThirdStep();
             using var run = new BootHarness(new FakeWindow(), a, b, c); run.Start(); run.Tick();

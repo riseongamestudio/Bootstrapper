@@ -55,11 +55,14 @@ namespace RiseOn.Bootstrapper {
 
     public sealed class BootDeclaration {
         internal readonly List<BootStep> required = new();
+        internal bool blockingSteps;
         internal readonly List<BootStageDefinition> stages = new();
         public void Requires(BootStep step) {
             if (step == null) throw new ArgumentNullException(nameof(step));
             required.Add(step);
         }
+        /// <summary>Requires every other enabled, non-background step before handing control to gameplay.</summary>
+        public void RequiresBlockingSteps() { blockingSteps = true; }
         public void Stages<T>() where T : struct, Enum {
             if (!BootCatalog.stageTypes.TryGetValue(typeof(T), out var values))
                 throw new InvalidOperationException($"Stage enum {typeof(T)} is missing generated metadata. Use a direct Stages<EnumType>() declaration.");

@@ -40,6 +40,11 @@ namespace RiseOn.Bootstrapper {
                     if (dependency == null) AddError($"{node.id}: configured predecessor is missing ({after}).", node.id, "After");
                     else if (!node.dependencies.Contains(dependency)) node.dependencies.Add(dependency);
                 }
+                if (node.declaration.blockingSteps) {
+                    foreach (var dependency in nodes.Where(x => x != node && x.settings.Enabled && !x.settings.Background))
+                        if (!node.dependencies.Contains(dependency)) node.dependencies.Add(dependency);
+                    if (node.settings.Enabled && node.settings.Background) AddError($"{node.id}: a gameplay handoff must be blocking.", node.id, "Background");
+                }
                 Validate(node);
             }
             var visited = new HashSet<BootNode>();

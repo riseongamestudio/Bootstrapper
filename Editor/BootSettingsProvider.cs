@@ -114,7 +114,8 @@ namespace RiseOn.Bootstrapper.Editor {
                 Mark(node.id, "SlowSeconds");
                 var slow = EditorGUILayout.FloatField(new GUIContent("Slow warning (seconds)", "A warning flag only. It never retries, skips, or completes work."), original.SlowSeconds);
                 if (EditorGUI.EndChangeCheck()) Change(owner, () => { original.Enabled = enabled; original.Background = background; original.Weight = weight; original.SlowSeconds = slow; original.ShowBackgroundErrors = show; });
-                foreach (var dependency in node.declaration.required) EditorGUILayout.LabelField("Required", dependency.Name, Section.CutLabel);
+                if (node.declaration.blockingSteps) EditorGUILayout.HelpBox("Gameplay handoff waits for every enabled blocking step. Configure startup requirements with Enabled and Background; dependencies are automatic. A blocking step cannot run after this handoff.", MessageType.Info);
+                foreach (var dependency in node.dependencies.Where(x => !original.After.Contains(x.id))) EditorGUILayout.LabelField("Required", dependency.step.Name, Section.CutLabel);
                 foreach (var predecessor in original.After.ToArray()) {
                     using var row = new EditorGUILayout.HorizontalScope();
                     EditorGUILayout.LabelField("After", plan.nodes.FirstOrDefault(x => x.id == predecessor)?.step.Name ?? "Missing step", Section.CutLabel);
