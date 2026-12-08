@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-08
+
 ### Sửa lỗi
 
 - Dev rời trang với profile thêm, xóa hoặc đổi tên chưa Apply đều nhận xác nhận Apply keys and callers / Discard key edits. Discard phục hồi tên và thành viên đã Apply; profile đã xóa trở lại với lịch mặc định, lịch của profile còn giữ nguyên. Profile mới đang được default/scene tham chiếu phải bỏ gán trước khi Discard; scripts và bindings không bị sửa.
