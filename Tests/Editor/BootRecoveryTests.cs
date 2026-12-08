@@ -32,8 +32,8 @@ namespace RiseOn.Bootstrapper.Tests {
         [Test] public void StageWeightsAndStepWeightsUseTheFrozenPlan() {
             var gate = new TaskCompletionSource<BootResult>(); BootContext context = null;
             var step = new FakeStep { execute = (value, _) => { context = value; return gate.Task; } };
-            step.Settings.Stages[0].Weight = 3;
-            step.Settings.Stages[1].Weight = 1;
+            step.CreateDefaults().Stages[0].Weight = 3;
+            step.CreateDefaults().Stages[1].Weight = 1;
             using var run = new BootHarness(new FakeWindow(), step);
             run.Start(); run.Tick(); context.Progress(.5f); run.Tick();
             Assert.That(run.Snapshot.Target, Is.EqualTo(.375f));
@@ -46,8 +46,8 @@ namespace RiseOn.Bootstrapper.Tests {
         [Test] public void LargeFiniteStageWeightsDoNotOverflowProgress() {
             BootContext context = null;
             var step = new FakeStep { execute = (value, _) => { context = value; return new TaskCompletionSource<BootResult>().Task; } };
-            foreach (var stage in step.Settings.Stages) stage.Weight = float.MaxValue;
-            step.Settings.Weight = float.MaxValue;
+            foreach (var stage in step.CreateDefaults().Stages) stage.Weight = float.MaxValue;
+            step.CreateDefaults().Weight = float.MaxValue;
             using var run = new BootHarness(new FakeWindow(), step);
             run.Start(); run.Tick();
             context.Begin(TestStage.Finish); context.Progress(.5f); run.Tick();
@@ -56,8 +56,8 @@ namespace RiseOn.Bootstrapper.Tests {
 
         [Test] public void RetryAfterCompletionOnlyRestartsBackgroundBranch() {
             var blocker = new FakeStep(); var background = new OtherStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) };
-            background.Settings.Background = true;
-            var dependent = new ThirdStep { dependency = background }; dependent.Settings.Background = true;
+            background.CreateDefaults().Background = true;
+            var dependent = new ThirdStep { dependency = background }; dependent.CreateDefaults().Background = true;
             using var run = new BootHarness(new FakeWindow(), blocker, background, dependent);
             run.Start(); run.Tick(); run.Tick();
             var completed = run.Completed;
@@ -75,7 +75,7 @@ namespace RiseOn.Bootstrapper.Tests {
             var blocker = new FakeStep();
             var gate = new TaskCompletionSource<BootResult>();
             var background = new OtherStep { execute = (_, _) => gate.Task };
-            background.Settings.Background = true; background.Settings.ShowBackgroundErrors = false;
+            background.CreateDefaults().Background = true; background.CreateDefaults().ShowBackgroundErrors = false;
             var window = new FakeWindow();
             using var run = new BootHarness(window, blocker, background);
             run.Start(); run.Tick(); run.Tick();

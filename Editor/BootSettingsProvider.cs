@@ -13,6 +13,9 @@ namespace RiseOn.Bootstrapper.Editor {
 
     internal sealed class BootSettingsProvider : SettingsProvider {
         private BootPlan plan;
+        private string profileId = BootProfileId.DefaultGuid;
+        private BootProfilesFile.Preview renamePreview;
+        private BootProfileSettings Profile => BootSettings.Current.profiles.FirstOrDefault(x => x.id == profileId) ?? BootSettings.Current.profiles.FirstOrDefault();
         private Vector2 scroll;
         private UnityEngine.UIElements.VisualElement root;
         private string selected;
@@ -36,11 +39,25 @@ namespace RiseOn.Bootstrapper.Editor {
             if (pendingStep != null) { Select(pendingStep); pendingStep = null; }
         }
         public override void OnDeactivate() {
+            try { Leave(EditorUtility.DisplayDialog); }
+            catch (Exception error) { Debug.LogError("Bootstrapper profile keys remain unapplied: " + error.Message); }
             if (ReferenceEquals(active, this)) active = null;
             Undo.undoRedoPerformed -= Refresh;
             ObjectChangeEvents.changesPublished -= OnChanged;
             EditorApplication.projectChanged -= Refresh;
             root = null;
+        }
+        internal static void Leave(Func<string, string, string, string, bool> confirm) {
+            if (!BootProfilesFile.Pending()) return;
+            BootProfilesFile.Preview preview;
+            try { preview = BootProfilesFile.PreviewRenames(); }
+            catch (Exception error) {
+                if (confirm("Invalid unapplied profile keys", error.Message + "\nDiscard restores applied names and membership. Removed profiles return with default schedules; added profiles must be unbound. Existing schedules, scene bindings, and scripts stay unchanged.", "Discard key edits", "Keep key edits")) BootProfilesFile.DiscardKeys();
+                return;
+            }
+            var message = "Apply profile additions, removals, names, and these caller edits?\n" + string.Join("\n", preview.Paths) + "\nDiscard restores applied names and membership. Removed profiles return with default schedules; added profiles must be unbound. Existing schedules, scene bindings, and scripts stay unchanged.";
+            if (confirm("Unapplied profile keys", message, "Apply keys and callers", "Discard key edits")) BootProfilesFile.Apply(preview);
+            else BootProfilesFile.DiscardKeys();
         }
         private void OnChanged(ref ObjectChangeEventStream changes) { Refresh(); }
         private void RequestRepaint() {
@@ -51,9 +68,17 @@ namespace RiseOn.Bootstrapper.Editor {
             }
         }
         internal void Refresh() {
-            plan = BootPlan.Catalog();
+            plan = BootPlan.Catalog(Profile);
             issues.Clear();
-            issues.AddRange(plan.issues.Select(x => new BootValidationIssue { Message = x.Message, Step = x.Step, Field = x.Field }));
+            foreach (var profile in BootSettings.Current.profiles) {
+                var checkedPlan = profile == Profile ? plan : BootPlan.Catalog(profile);
+                issues.AddRange(checkedPlan.issues.Select(x => new BootValidationIssue {
+                    Message = profile.name + ": " + x.Message, Profile = profile.id, Step = x.Step, Field = x.Field,
+                    FixLabel = "Remove missing step override",
+                    Fix = x.Step != null && !BootCatalog.editor.ContainsKey(x.Step) && profile.steps.Any(entry => entry.id == x.Step)
+                        ? () => Change(BootSettings.Current, () => profile.steps.RemoveAll(entry => entry.id == x.Step)) : null
+                }));
+            }
             issues.AddRange(BootValidator.ConfigurationIssues());
             RequestRepaint();
         }
@@ -70,6 +95,7 @@ namespace RiseOn.Bootstrapper.Editor {
                 EditorGUILayout.HelpBox("Create project settings to save startup steps and the decision window.", MessageType.Info);
                 if (GUILayout.Button("Create Bootstrapper settings")) CreateAsset();
             }
+            DrawProfiles(settings);
             using (var section = Section.Foldout("Bootstrapper.Common", "Startup", "Scene owns scene loading. Configure its startup pair here when Scene is installed.")) {
                 if (section.Open) {
                     Mark(null, nameof(BootSettings.decisionViewPrefab));
@@ -88,15 +114,16 @@ namespace RiseOn.Bootstrapper.Editor {
             }
             var total = plan.nodes.Where(x => x.settings.Enabled && !x.settings.Background).Sum(x => (double)x.settings.Weight);
             foreach (var node in plan.nodes) {
-                using var section = Section.Foldout("Bootstrapper.Step." + node.id, node.step.Name, node.step.Owner, open: selected == node.id || selected == null);
+                using var section = Section.Foldout("Bootstrapper.Step." + profileId + "." + node.id, node.step.Name, node.step.Name + ": " + node.step.Owner, open: selected == node.id);
+                GUI.Label(section.BarValue, node.settings.Enabled ? node.settings.Background ? "Background" : "Blocking" : "Disabled", Section.CutLabel);
                 if (!section.Open) continue;
                 EditorGUILayout.LabelField("Owner", node.step.Owner, Section.CutLabel);
                 EditorGUILayout.LabelField("Ready order", (plan.nodes.IndexOf(node) + 1).ToString() + " · independent steps may overlap", Section.CutLabel);
-                var original = node.step.Settings;
-                var owner = node.step.SettingsOwner;
-                if (owner == null) { EditorGUILayout.HelpBox("The step must supply an editable settings owner.", MessageType.Error); continue; }
+                if (Profile == null) continue;
+                var original = Profile.Resolve(node.id, node.step);
+                var owner = settings;
                 Mark(node.id, "Owner");
-                if (GUILayout.Button("Select owner asset")) { Selection.activeObject = owner; EditorGUIUtility.PingObject(owner); }
+                EditorGUILayout.LabelField("Profile", Profile.name, Section.CutLabel);
                 EditorGUI.BeginChangeCheck();
                 Mark(node.id, "Enabled");
                 var enabled = EditorGUILayout.Toggle("Enabled", original.Enabled);
@@ -113,40 +140,40 @@ namespace RiseOn.Bootstrapper.Editor {
                 if (original.Enabled && !original.Background) EditorGUILayout.LabelField("Loading contribution", total > 0 ? (100d * original.Weight / total).ToString("0.#") + "%" : "Invalid weights");
                 Mark(node.id, "SlowSeconds");
                 var slow = EditorGUILayout.FloatField(new GUIContent("Slow warning (seconds)", "A warning flag only. It never retries, skips, or completes work."), original.SlowSeconds);
-                if (EditorGUI.EndChangeCheck()) Change(owner, () => { original.Enabled = enabled; original.Background = background; original.Weight = weight; original.SlowSeconds = slow; original.ShowBackgroundErrors = show; });
+                if (EditorGUI.EndChangeCheck()) ChangeStep(node, original, () => { original.Enabled = enabled; original.Background = background; original.Weight = weight; original.SlowSeconds = slow; original.ShowBackgroundErrors = show; });
                 if (node.declaration.blockingSteps) EditorGUILayout.HelpBox("Gameplay handoff waits for every enabled blocking step. Configure startup requirements with Enabled and Background; dependencies are automatic. A blocking step cannot run after this handoff.", MessageType.Info);
                 foreach (var dependency in node.dependencies.Where(x => !original.After.Contains(x.id))) EditorGUILayout.LabelField("Required", dependency.step.Name, Section.CutLabel);
                 foreach (var predecessor in original.After.ToArray()) {
                     using var row = new EditorGUILayout.HorizontalScope();
                     EditorGUILayout.LabelField("After", plan.nodes.FirstOrDefault(x => x.id == predecessor)?.step.Name ?? "Missing step", Section.CutLabel);
                     Mark(node.id, "After");
-                    if (GUILayout.Button("Remove", GUILayout.Width(64))) Change(owner, () => original.After.Remove(predecessor));
+                    if (GUILayout.Button("Remove", GUILayout.Width(64))) ChangeStep(node, original, () => original.After.Remove(predecessor));
                 }
                 var candidates = plan.nodes.Where(x => x != node && !node.dependencies.Contains(x)).Select(x => (x.step.Name, x.id)).ToList();
                 if (candidates.Count > 0) Mark(node.id, "After");
-                if (candidates.Count > 0) ChoiceFieldUtils.Value(new GUIContent("Add predecessor"), candidates, "", value => Change(owner, () => original.After.Add(value)));
+                if (candidates.Count > 0) ChoiceFieldUtils.Value(new GUIContent("Add predecessor"), candidates, "", value => ChangeStep(node, original, () => original.After.Add(value)));
                 foreach (var missing in node.declaration.stages.Where(x => !original.Stages.Any(s => s.Key == x.Key))) {
                     Mark(node.id, "Stages");
-                    if (GUILayout.Button("Add " + ObjectNames.NicifyVariableName(missing.Key) + " stage settings")) Change(owner, () => original.Stages.Add(new(missing.Key, ObjectNames.NicifyVariableName(missing.Key))));
+                    if (GUILayout.Button("Add " + ObjectNames.NicifyVariableName(missing.Key) + " stage settings")) ChangeStep(node, original, () => original.Stages.Add(new(missing.Key, ObjectNames.NicifyVariableName(missing.Key))));
                 }
-                DrawStages(owner, original, node.id);
+                DrawStages(node, original);
                 Mark(node.id, nameof(BootStepSettings.FailureTitle));
                 var title = EditorGUILayout.TextField("Error title", original.FailureTitle);
                 Mark(node.id, nameof(BootStepSettings.FailureMessage));
                 var message = EditorGUILayout.TextField("Error message", original.FailureMessage);
                 Mark(node.id, nameof(BootStepSettings.WaitingText));
                 var waiting = EditorGUILayout.TextField("Player-wait text", original.WaitingText);
-                if (title != original.FailureTitle || message != original.FailureMessage || waiting != original.WaitingText) Change(owner, () => { original.FailureTitle = title; original.FailureMessage = message; original.WaitingText = waiting; });
+                if (title != original.FailureTitle || message != original.FailureMessage || waiting != original.WaitingText) ChangeStep(node, original, () => { original.FailureTitle = title; original.FailureMessage = message; original.WaitingText = waiting; });
                 foreach (BootAction action in Enum.GetValues(typeof(BootAction))) {
                     Mark(node.id, "Actions");
                     var allowed = original.Actions.Contains(action);
                     var chosen = EditorGUILayout.Toggle("Allow " + action, allowed);
-                    if (chosen != allowed) Change(owner, () => { if (chosen) original.Actions.Add(action); else original.Actions.Remove(action); });
+                    if (chosen != allowed) ChangeStep(node, original, () => { if (chosen) original.Actions.Add(action); else original.Actions.Remove(action); });
                     if (!chosen) continue;
                     EditorGUI.indentLevel++;
                     Mark(node.id, "Actions." + action + ".Label");
                     var text = EditorGUILayout.TextField("Button label", original.Label(action));
-                    if (text != original.Label(action)) Change(owner, () => { if (action is BootAction.Retry) original.RetryText = text; else if (action is BootAction.Continue) original.ContinueText = text; else original.SkipText = text; });
+                    if (text != original.Label(action)) ChangeStep(node, original, () => { if (action is BootAction.Retry) original.RetryText = text; else if (action is BootAction.Continue) original.ContinueText = text; else original.SkipText = text; });
                     EditorGUI.indentLevel--;
                 }
                 foreach (var editor in BootEditorCatalog.editors.Where(x => x.Supports(node.step))) editor.Draw(node.step);
@@ -157,6 +184,7 @@ namespace RiseOn.Bootstrapper.Editor {
                     var report = BootSdk.Report;
                     if (report == null) EditorGUILayout.LabelField("No run recorded in this Editor session.");
                     else {
+                        EditorGUILayout.LabelField("Run profile", BootSettings.Current.profiles.FirstOrDefault(x => x.id == report.Profile.Guid)?.name ?? report.Profile.ToString(), Section.CutLabel);
                         var duration = Math.Max(.001, report.ElapsedSeconds);
                         EditorGUILayout.LabelField($"Timeline · 0–{duration:0.00}s", EditorStyles.boldLabel);
                         foreach (var attempt in report.Attempts) {
@@ -180,7 +208,7 @@ namespace RiseOn.Bootstrapper.Editor {
                             if (!string.IsNullOrEmpty(attempt.Result?.Source)) EditorGUILayout.LabelField("Result source", attempt.Result.Source, Section.CutLabel);
                         }
                         foreach (var error in report.Errors) EditorGUILayout.LabelField(error, EditorStyles.wordWrappedLabel);
-                        if (GUILayout.Button("Use measured active time as weights")) ApplyWeights(report);
+                        if (GUILayout.Button("Apply measured weights to selected profile")) ApplyWeights(report);
                     }
                 }
             }
@@ -188,6 +216,8 @@ namespace RiseOn.Bootstrapper.Editor {
             if (EditorApplication.isPlaying) RequestRepaint();
         }
         internal void ShowIssue(BootValidationIssue issue) {
+            if (issue.Fix != null) { Run(issue.Fix); Refresh(); return; }
+            if (issue.Profile != null && issue.Profile != profileId) { profileId = issue.Profile; Refresh(); }
             if (issue.Target is BootIssueTarget.BuildProfile) {
                 if (!string.IsNullOrEmpty(issue.Asset)) Selection.activeObject = AssetDatabase.LoadMainAssetAtPath(issue.Asset);
                 EditorApplication.ExecuteMenuItem("File/Build Profiles");
@@ -206,7 +236,7 @@ namespace RiseOn.Bootstrapper.Editor {
         internal void Select(string step, string field = "Owner") {
             selected = step; focus = (step ?? "Startup") + "." + field; navigate = true;
             GUIUtility.keyboardControl = 0;
-            SessionState.SetBool(step == null ? "Bootstrapper.Common" : "Bootstrapper.Step." + step, true);
+            SessionState.SetBool(step == null ? (field is "Profiles" ? "Bootstrapper.Profiles" : field is "SceneProfiles" ? "Bootstrapper.SceneProfiles" : "Bootstrapper.Common") : "Bootstrapper.Step." + profileId + "." + step, true);
             RequestRepaint();
         }
         private void Mark(string step, string field) {
@@ -224,11 +254,74 @@ namespace RiseOn.Bootstrapper.Editor {
             foreach (var node in plan.nodes) {
                 var sample = report.Attempts.LastOrDefault(x => x.Step == node.id && x.ExecutionSource is not "EditorSimulation" && x.Result?.Outcome is BootOutcome.Succeeded && x.ActiveSeconds > 0 && !double.IsNaN(x.ActiveSeconds) && !double.IsInfinity(x.ActiveSeconds));
                 if (sample == null) { missing.Add(node.step.Name); continue; }
-                Change(node.step.SettingsOwner, () => node.step.Settings.Weight = (float)sample.ActiveSeconds);
+                Change(BootSettings.Current, () => Profile.Edit(node.id, node.step).Weight = (float)sample.ActiveSeconds);
             }
             if (missing.Count > 0) Debug.Log("Bootstrapper kept weights without valid measured active time: " + string.Join(", ", missing));
         }
+        private void ChangeStep(BootNode node, BootStepSettings edited, Action action) {
+            Change(BootSettings.Current, () => {
+                action();
+                var entry = Profile.steps.FirstOrDefault(x => x.id == node.id);
+                if (entry == null) Profile.steps.Add(new BootProfileStep { id = node.id, settings = edited.Copy() });
+            });
+        }
+        private void DrawProfiles(BootSettings settings) {
+            using (var section = Section.Foldout("Bootstrapper.Profiles", "Profiles", "One profile configures the app's only boot run. Pack registrations are read-only.", open: true)) {
+                if (section.Open) {
+                    var auto = EditorGUILayout.Toggle("Auto start", settings.autoStart);
+                    if (auto != settings.autoStart) Change(settings, () => settings.autoStart = auto);
+                    var choices = settings.profiles.Select(x => (x.name, x.id)).ToArray();
+                    ChoiceFieldUtils.Value(new GUIContent("Unassigned scenes"), choices, settings.defaultProfile, value => Change(settings, () => settings.defaultProfile = value));
+                    foreach (var profile in settings.profiles.ToArray()) {
+                        using var row = new EditorGUILayout.HorizontalScope();
+                        if (GUILayout.Toggle(profile == Profile, profile.name, EditorStyles.miniButton, GUILayout.Width(92)) && profile != Profile) { profileId = profile.id; Refresh(); }
+                        if (profile.id is BootProfileId.DefaultGuid) EditorGUILayout.LabelField("Built-in Default", Section.CutLabel);
+                        else {
+                            var name = EditorGUILayout.TextField(profile.name);
+                            if (name != profile.name) Change(settings, () => profile.name = name);
+                            if (GUILayout.Button("Remove", GUILayout.Width(64))) Run(() => {
+                                BootProfilesFile.CheckRemoval(profile.id);
+                                if (EditorUtility.DisplayDialog("Remove boot profile", "Remove " + profile.name + "? Review caller usages with Preview renames first.", "Remove profile", "Keep profile")) Change(settings, () => settings.profiles.Remove(profile));
+                            });
+                        }
+                    }
+                    if (GUILayout.Button("Add profile")) Change(settings, () => {
+                        var item = new BootProfileSettings { name = "Profile" + settings.profiles.Count };
+                        settings.profiles.Add(item); profileId = item.id;
+                    });
+                    if (GUILayout.Button("Apply profile keys")) Run(() => BootProfilesFile.Apply());
+                    if (GUILayout.Button("Preview renames")) Run(() => renamePreview = BootProfilesFile.PreviewRenames());
+                    if (renamePreview != null) {
+                        foreach (var path in renamePreview.Paths) EditorGUILayout.LabelField(path, EditorStyles.wordWrappedLabel);
+                        if (GUILayout.Button("Refactor callers and apply keys")) Run(() => { BootProfilesFile.Apply(renamePreview); renamePreview = null; });
+                    }
+                    if (GUILayout.Button("Revert last keys and callers")) Run(BootProfilesFile.Revert);
+                    EditorGUILayout.HelpBox("Schedule edits save immediately with Undo. Apply keys writes the typed API; Refactor also edits the previewed caller scripts. Revert restores the last applied files and leaves profile settings unchanged.", MessageType.Info);
+                }
+            }
+            using (var section = Section.Foldout("Bootstrapper.SceneProfiles", "Scene profiles", "Auto uses the initial active scene, then the unassigned-scene profile. Later scene changes never activate boot again.", open: true)) {
+                if (section.Open) {
+                    foreach (var binding in settings.scenes.ToArray()) {
+                        using var row = new EditorGUILayout.VerticalScope();
+                        SceneField("Initial scene", AssetDatabase.GUIDToAssetPath(binding.sceneGuid), path => Change(settings, () => { binding.sceneGuid = AssetDatabase.AssetPathToGUID(path); }));
+                        ChoiceFieldUtils.Value(new GUIContent("Profile"), settings.profiles.Select(x => (x.name, x.id)).ToArray(), binding.profile, value => Change(settings, () => binding.profile = value));
+                        if (GUILayout.Button("Remove scene binding")) Change(settings, () => settings.scenes.Remove(binding));
+                    }
+                    if (settings.scenes.Count is 0) EditorGUILayout.HelpBox("Every scene uses the unassigned-scene profile.", MessageType.Info);
+                    if (GUILayout.Button("Bind active scene")) Run(() => {
+                        var path = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+                        var guid = AssetDatabase.AssetPathToGUID(path);
+                        if (string.IsNullOrEmpty(guid)) throw new InvalidOperationException("Save the active scene before binding it.");
+                        if (settings.scenes.Any(x => x.sceneGuid == guid)) throw new InvalidOperationException("The active scene is already bound.");
+                        Change(settings, () => settings.scenes.Add(new BootSceneProfile { sceneGuid = guid, profile = Profile.id }));
+                    });
+                }
+            }
+            if (Profile != null) EditorGUILayout.LabelField(Profile.name + " / Registered steps", EditorStyles.boldLabel);
+        }
+        private static void Run(Action action) { try { action(); } catch (Exception error) { Debug.LogError("Bootstrapper: " + error.Message); } }
         private void Change(UnityEngine.Object owner, Action action) {
+            if (owner is BootSettings && !AssetDatabase.Contains(owner)) CreateAsset();
             Undo.RecordObject(owner, "Edit Bootstrapper settings"); action(); EditorUtility.SetDirty(owner); DeferredSave.Request(owner); Refresh();
         }
         private static Rect FieldRect(GUIContent label) {
@@ -250,27 +343,36 @@ namespace RiseOn.Bootstrapper.Editor {
             settings.hideFlags = HideFlags.None;
             AssetDatabase.CreateAsset(settings, path); AssetDatabase.SaveAssetIfDirty(settings);
         }
-        private void DrawStages(UnityEngine.Object owner, BootStepSettings settings, string step) {
+        private void DrawStages(BootNode node, BootStepSettings settings) {
+            var step = node.id;
             foreach (var stage in settings.Stages) {
+                if (!node.declaration.stages.Any(value => value.Key == stage.Key)) {
+                    if (GUILayout.Button("Remove undeclared stage " + stage.Key)) { ChangeStep(node, settings, () => settings.Stages.Remove(stage)); break; }
+                    continue;
+                }
                 EditorGUILayout.LabelField(ObjectNames.NicifyVariableName(stage.Key), EditorStyles.boldLabel);
                 Mark(step, "Stages." + stage.Key + ".Weight");
                 var weight = EditorGUILayout.FloatField("Stage weight", stage.Weight);
-                if (weight != stage.Weight) Change(owner, () => stage.Weight = weight);
+                if (weight != stage.Weight) ChangeStep(node, settings, () => stage.Weight = weight);
                 for (var i = 0; i < stage.Text.Count; i++) {
                     var index = i;
                     using var row = new EditorGUILayout.HorizontalScope();
                     Mark(step, "Stages." + stage.Key + ".Text." + i);
                     var text = EditorGUILayout.TextField("Status text", stage.Text[i]);
-                    if (text != stage.Text[i]) Change(owner, () => stage.Text[index] = text);
-                    if (GUILayout.Button("Remove", GUILayout.Width(64))) { Change(owner, () => stage.Text.RemoveAt(index)); break; }
+                    if (text != stage.Text[i]) ChangeStep(node, settings, () => stage.Text[index] = text);
+                    if (GUILayout.Button("Remove", GUILayout.Width(64))) { ChangeStep(node, settings, () => stage.Text.RemoveAt(index)); break; }
                 }
                 Mark(step, "Stages." + stage.Key + ".Add");
-                if (GUILayout.Button("Add status text")) Change(owner, () => stage.Text.Add(""));
+                if (GUILayout.Button("Add status text")) ChangeStep(node, settings, () => stage.Text.Add(""));
             }
         }
     }
 
     public static class BootSettingsNavigation {
+        public static bool IsEnabled(BootStep step) {
+            var entry = BootCatalog.editor.Values.FirstOrDefault(x => ReferenceEquals(x.factory(), step));
+            return entry != null && BootSettings.Current.profiles.Any(profile => profile.Resolve(entry.id, step).Enabled);
+        }
         public static void Open(BootStep step) {
             if (step == null) throw new ArgumentNullException(nameof(step));
             BootSettingsProvider.OpenStep(step);

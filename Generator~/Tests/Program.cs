@@ -35,6 +35,11 @@ namespace RiseOn.Bootstrapper.Editor {
     private static int Run() {
         var count = 0;
         Check(ref count, "static SDK identity", "public static class Sdk { public static Step Boot {get;} = new Step(); } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
+        Check(ref count, "base-typed SDK identity", "public static class Sdk { private static readonly Step boot = new Step(); public static RiseOn.Bootstrapper.BootStep Boot => boot; } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
+        Check(ref count, "base-typed block getter identity", "public static class Sdk { private static readonly Step boot = new Step(); public static RiseOn.Bootstrapper.BootStep Boot { get { return boot; } } } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
+        Check(ref count, "base-typed field identity", "public static class Sdk { public static readonly RiseOn.Bootstrapper.BootStep Boot = new Step(); } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
+        Check(ref count, "internal storage and public facade are one object", "public static class Sdk { internal static readonly Step boot = new Step(); public static RiseOn.Bootstrapper.BootStep Boot => boot; } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
+        Check(ref count, "different base-typed objects remain ambiguous", "public static class Sdk { private static readonly Step a = new Step(), b = new Step(); public static RiseOn.Bootstrapper.BootStep A => a; public static RiseOn.Bootstrapper.BootStep B => b; } public class Step : RiseOn.Bootstrapper.BootStep {}", "BOOT001");
         Check(ref count, "constructor instance cached", "internal class Step : RiseOn.Bootstrapper.BootStep {}", null, "private static global::Step instance0");
         Check(ref count, "prefab views are not constructed by the catalog", "public class Window : RiseOn.Bootstrapper.IBootDecisionWindow { private Window(int value) {} } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "BootCatalog.Register(");
         Check(ref count, "Editor extension", "public class View : RiseOn.Bootstrapper.Editor.IBootStepEditor {}", null, "BootEditorCatalog.Register((instance0 ??=");

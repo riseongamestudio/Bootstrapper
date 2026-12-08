@@ -1,6 +1,6 @@
 # Đóng góp Bootstrapper
 
-Tác giả/reviewer đọc bộ luật pack revision 1 tại [UPM CONTRIBUTING](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/CONTRIBUTING.md), [code](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/code.md), [Editor UI](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/editor-ui.md) và [release](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/release.md).
+Tác giả/reviewer đọc bộ luật pack revision 1 tại [UPM CONTRIBUTING](https://github.com/riseongamestudio/upm/blob/d22272dc3b9b8d1c467f2c69e7c2a68d206dd637/CONTRIBUTING.md), [code](https://github.com/riseongamestudio/upm/blob/d22272dc3b9b8d1c467f2c69e7c2a68d206dd637/docs/standards/code.md), [Editor UI](https://github.com/riseongamestudio/upm/blob/d22272dc3b9b8d1c467f2c69e7c2a68d206dd637/docs/standards/editor-ui.md) và [release](https://github.com/riseongamestudio/upm/blob/d22272dc3b9b8d1c467f2c69e7c2a68d206dd637/docs/standards/release.md).
 
 Tác giả giữ C# BOM, CRLF, không newline cuối; comment American English, const PascalCase, field private/internal lowerCamelCase. Mọi asmdef gate ODIN_INSPECTOR trừ Requirements. Public chỉ cho consumer hoặc extension thật. API đổi thì migration trực tiếp và semver major, không shim. Không tự init dịch vụ, sửa game, đổi Build Profile hoặc chọn thay người chơi để che lỗi.
 
@@ -33,10 +33,10 @@ Người kiểm cài requirements do bootstrap trả về. Test package thêm `t
 Người kiểm dùng EditMode/PlayMode tests cho vòng đời Boot; kiểm scene reload/activation/cancellation bằng tests của Scene khi cài pack đó. Người kiểm dùng probe trong `tools/acceptance~` cho Player compile và menu tạo hai script. Thư mục này không được Unity import hoặc xuất vào package. Chạy sau khi đã tạo bản chép Odin bằng recipe trên, với package nằm trong LocalPackages của bản chép:
 
 ```powershell
-python tools/acceptance~/run.py --project D:/Temp/bootstrapper-check --unity 'C:/Program Files/Unity/Hub/Editor/6000.3.19f1/Editor/Unity.exe' --case targets --timeout 600
+python tools/acceptance~/run.py --tooling '<UPM checkout>' --project D:/Temp/bootstrapper-check --unity 'C:/Program Files/Unity/Hub/Editor/6000.3.19f1/Editor/Unity.exe' --case targets --timeout 600
 ```
 
-Người kiểm chạy case `template` trên một bản chép Odin khác còn trống; case `addressables` cần cài Addressables 2.7.6+ trong bản chép; `sandbox` xác nhận đủ DLL sau compile bản chép PackageSandbox. Người kiểm chỉ chạy case `settings` trên desktop Win32 riêng bằng công cụ hidden desktop của UPM; không SwitchDesktop hoặc chạy cửa sổ chụp trên desktop người dùng. Case này thử chụp trang Bootstrapper bằng batchmode và ghi lý do nếu Unity không tạo SettingsWindow. Người kiểm không chạy probe trên project làm việc thật. Log và JSON nằm ở thư mục cha project. Các probe Editor có reflection chẩn đoán để đọc state nội bộ, được tách khỏi runtime package.
+Người kiểm truyền tooling có `riseon.unity_process` và `UnityLifetime.cs`. Mọi case dùng helper chung để quản lý lifetime, canonical logs và receipt; case `settings` dùng D3D11 trên desktop ẩn, không SwitchDesktop hoặc mở cửa sổ trên desktop người dùng. Case `template` cần bản chép Odin khác còn trống; `addressables` cần Addressables 2.7.6+; `sandbox` xác nhận đủ DLL sau compile bản chép PackageSandbox. Case `settings` thử chụp trang Bootstrapper bằng batchmode và ghi lý do nếu Unity không tạo SettingsWindow. Người kiểm không chạy probe trên project làm việc thật. Log và JSON nằm ở thư mục cha project, receipt ở `<log>.process.json`. Các probe Editor có reflection chẩn đoán để đọc state nội bộ, được tách khỏi runtime package.
 
 Người kiểm native chạy thiết bị Android/iOS: dialog, callback, Back, pause/resume, stripping IL2CPP, manifest/plist/framework và collection defaults. Editor và compile Player chưa xác nhận native runtime. Chỉ log metadata allowlist; report giữ exception gốc cho chẩn đoán tại chỗ, consumer không gửi nguyên payload lên analytics.
 

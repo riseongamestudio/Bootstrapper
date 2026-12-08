@@ -18,16 +18,22 @@ namespace RiseOn.Bootstrapper {
             errors.Add(message); issues.Add((message, step, field));
         }
 
-        internal BootPlan(IEnumerable<(string Id, BootStep Step)> entries) {
+        internal BootPlan(IEnumerable<(string Id, BootStep Step)> entries, BootProfileSettings profile = null) {
             foreach (var entry in entries) {
                 if (string.IsNullOrWhiteSpace(entry.Id) || nodes.Any(x => x.id == entry.Id || ReferenceEquals(x.step, entry.Step))) {
                     AddError($"Duplicate or empty registration: {entry.Id}", entry.Id); continue;
                 }
                 try {
-                    var node = new BootNode { id = entry.Id, step = entry.Step, settings = entry.Step.Settings.Copy(), declaration = new() };
+                    var node = new BootNode { id = entry.Id, step = entry.Step, settings = (profile?.Resolve(entry.Id, entry.Step) ?? entry.Step.CreateDefaults()).Copy(), declaration = new() };
                     entry.Step.Declare(node.declaration);
                     nodes.Add(node);
                 } catch (Exception exception) { AddError($"{entry.Id}: {exception.Message}", entry.Id); }
+            }
+            if (profile != null) {
+                foreach (var group in profile.steps.GroupBy(x => x.id)) {
+                    if (group.Count() > 1) AddError("Duplicate profile step: " + group.Key, group.Key);
+                    if (!nodes.Any(x => x.id == group.Key)) AddError("Profile references an uninstalled step: " + group.Key, group.Key);
+                }
             }
             foreach (var node in nodes) {
                 foreach (var required in node.declaration.required) {
@@ -75,14 +81,14 @@ namespace RiseOn.Bootstrapper {
                 path.RemoveAt(path.Count - 1);
             }
         }
-        internal static BootPlan Catalog() {
+        internal static BootPlan Catalog(BootProfileSettings profile = null) {
             var entries = new List<(string, BootStep)>();
             var constructionErrors = new List<(string Message, string Step)>();
             foreach (var entry in BootCatalog.editor.Values) {
                 try { entries.Add((entry.id, entry.factory() ?? throw new InvalidOperationException("Factory returned null."))); }
                 catch (Exception exception) { constructionErrors.Add((entry.id + ": step construction failed (" + exception.GetType().Name + ").", entry.id)); }
             }
-            var plan = new BootPlan(entries);
+            var plan = new BootPlan(entries, profile);
             foreach (var error in constructionErrors) plan.AddError(error.Message, error.Step);
             foreach (var error in BootCatalog.errors) plan.AddError(error);
             return plan;
@@ -117,7 +123,10 @@ namespace RiseOn.Bootstrapper {
                 if (action is not (BootAction.Retry or BootAction.Continue or BootAction.Skip)) Error("Unknown action.", "Actions");
                 if (string.IsNullOrWhiteSpace(settings.Label(action))) Error($"{action}: button label is required.", "Actions." + action + ".Label");
             }
-            try { foreach (var message in node.step.Validate()) Error(message); }
+            try {
+                foreach (var message in node.step.ValidateProfile(settings, step => nodes.FirstOrDefault(x => ReferenceEquals(x.step, step))?.settings)) Error(message);
+                if (settings.Enabled) foreach (var message in node.step.Validate()) Error(message);
+            }
             catch (Exception exception) { Error("Step validation failed: " + exception.Message); }
         }
         internal static bool Positive(float value) { return value > 0 && !float.IsNaN(value) && !float.IsInfinity(value); }

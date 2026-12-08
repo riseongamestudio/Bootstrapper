@@ -10,8 +10,11 @@ public static class #SCRIPTNAME#Sdk {
 public enum #SCRIPTNAME#Stage { Initialize }
 
 public class #SCRIPTNAME# : BootStep {
-    public override BootStepSettings Settings => #SCRIPTNAME#Settings.Current.boot;
-    public override Object SettingsOwner => #SCRIPTNAME#Settings.Current;
+    public override BootStepSettings CreateDefaults() {
+        var settings = new BootStepSettings { Enabled = false };
+        settings.Stages.Add(new(nameof(#SCRIPTNAME#Stage.Initialize), "Preparing content"));
+        return settings;
+    }
     public override void Declare(BootDeclaration declaration) { declaration.Stages<#SCRIPTNAME#Stage>(); }
     public override Task<BootResult> ExecuteAsync(BootContext context, CancellationToken token) {
         context.Begin(#SCRIPTNAME#Stage.Initialize);

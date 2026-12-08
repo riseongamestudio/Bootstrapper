@@ -12,9 +12,11 @@ namespace RiseOn.Bootstrapper.Editor {
     internal static class BootEditorSetup {
         static BootEditorSetup() {
             BootSdk.simulations = Simulations;
+            BootSdk.editorSceneGuid = () => SessionState.GetString("RiseOn.Bootstrapper.InitialSceneGuid", "");
             EditorApplication.pauseStateChanged += state => BootSdk.SetPaused(state is PauseState.Paused);
             EditorApplication.playModeStateChanged += state => {
                 if (state is PlayModeStateChange.ExitingEditMode) {
+                    SessionState.SetString("RiseOn.Bootstrapper.InitialSceneGuid", InitialSceneGuid());
                     if (BootSdk.testMarker?.Invoke() is true) return;
                     var errors = BootValidator.Errors().ToArray();
                     if (errors.Length > 0) {
@@ -25,6 +27,11 @@ namespace RiseOn.Bootstrapper.Editor {
                 }
                 if (state is PlayModeStateChange.ExitingPlayMode) BootSdk.Stop();
             };
+        }
+        internal static string InitialSceneGuid() {
+            var startScene = UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene;
+            var path = startScene != null ? AssetDatabase.GetAssetPath(startScene) : UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+            return AssetDatabase.AssetPathToGUID(path);
         }
         private static Dictionary<string, (int, double)> Simulations() {
             return BootCatalog.editor.Keys.ToDictionary(x => x, x => (EditorPrefs.GetInt("RiseOn.Bootstrapper.Simulation." + x), 10d));

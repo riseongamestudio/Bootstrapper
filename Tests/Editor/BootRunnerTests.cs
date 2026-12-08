@@ -20,8 +20,7 @@ namespace RiseOn.Bootstrapper.Tests {
         public FakeStep() {
             settings.Stages.Add(new("Prepare", "Preparing")); settings.Stages.Add(new("Finish", "Finishing"));
         }
-        public override BootStepSettings Settings => settings;
-        public override UnityEngine.Object SettingsOwner => null;
+        public override BootStepSettings CreateDefaults() { return settings; }
         public override string Lane => lane;
         public override bool CanRetry => true;
         public override void Declare(BootDeclaration declaration) { declaration.Stages<TestStage>(); if (dependency != null) declaration.Requires(dependency); if (handoff) declaration.RequiresBlockingSteps(); }
@@ -39,13 +38,13 @@ namespace RiseOn.Bootstrapper.Tests {
     [PrebuildSetup(typeof(BootTestSetup))]
     public class BootRunnerTests {
         [SetUp] public void Setup() { BootCatalog.RegisterStages(new[] { TestStage.Prepare, TestStage.Finish }, new[] { "Prepare", "Finish" }); }
-        
+
         [Test] public void PreparedSnapshotExistsBeforeExecution() {
             var step = new FakeStep(); using var run = new BootHarness(new FakeWindow(), step);
             Assert.That(run.Snapshot.State, Is.EqualTo(BootRunState.Prepared)); Assert.That(step.runs, Is.Zero); Assert.That(run.Report.Attempts.Count, Is.EqualTo(1));
         }
         [Test] public void BlockingCompletionDoesNotWaitForBackground() {
-            var a = new FakeStep(); var b = new OtherStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task }; b.Settings.Background = true;
+            var a = new FakeStep(); var b = new OtherStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task }; b.CreateDefaults().Background = true;
             using var run = new BootHarness(new FakeWindow(), a, b); run.Start(); run.Tick(); run.Tick();
             Assert.That(run.Completed.IsCompleted, Is.True); Assert.That(run.Snapshot.Steps[1].State, Is.EqualTo(BootState.Running));
         }
@@ -54,8 +53,8 @@ namespace RiseOn.Bootstrapper.Tests {
             var required = new FakeStep { execute = (_, _) => gate.Task };
             var handoff = new OtherStep { handoff = true };
             var background = new ThirdStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task };
-            background.Settings.Background = true;
-            var disabled = new DisabledStep(); disabled.Settings.Enabled = false;
+            background.CreateDefaults().Background = true;
+            var disabled = new DisabledStep(); disabled.CreateDefaults().Enabled = false;
             using var run = new BootHarness(null, handoff, required, background, disabled);
             run.Start(); run.Tick(); run.Tick();
             Assert.That(required.runs, Is.EqualTo(1)); Assert.That(background.runs, Is.EqualTo(1));
@@ -67,7 +66,7 @@ namespace RiseOn.Bootstrapper.Tests {
         public void GameplayHandoffRejectsCycleAndBackgroundConfiguration(bool background) {
             var handoff = new OtherStep { handoff = true };
             var required = new FakeStep();
-            if (background) handoff.Settings.Background = true;
+            if (background) handoff.CreateDefaults().Background = true;
             else required.dependency = handoff;
             using var run = new BootHarness(null, required, handoff);
             run.Start(); run.Tick();
@@ -108,9 +107,9 @@ namespace RiseOn.Bootstrapper.Tests {
             var a = new FakeStep(); var b = new OtherStep { dependency = a };
             switch (problem) {
                 case "cycle": a.dependency = b; break; case "self": a.dependency = a; break; case "missing": a.dependency = new ThirdStep(); break;
-                case "disabled": a.Settings.Enabled = false; break; case "background": a.Settings.Background = true; break;
-                case "weight": a.Settings.Weight = float.NaN; break; case "stage": a.Settings.Stages.Clear(); break;
-                case "text": a.Settings.Stages[0].Text.Clear(); break; case "action": a.Settings.Actions.Add((BootAction)999); break;
+                case "disabled": a.CreateDefaults().Enabled = false; break; case "background": a.CreateDefaults().Background = true; break;
+                case "weight": a.CreateDefaults().Weight = float.NaN; break; case "stage": a.CreateDefaults().Stages.Clear(); break;
+                case "text": a.CreateDefaults().Stages[0].Text.Clear(); break; case "action": a.CreateDefaults().Actions.Add((BootAction)999); break;
             }
             using var run = problem is "duplicate" ? new BootHarness(new FakeWindow(), a, a) : new BootHarness(new FakeWindow(), a, b);
             run.Start(); run.Tick(); Assert.That(run.Snapshot.State, Is.EqualTo(BootRunState.Invalid)); Assert.That(b.runs, Is.Zero); Assert.That(run.Snapshot.Errors.Count, Is.GreaterThan(0));
@@ -124,21 +123,21 @@ namespace RiseOn.Bootstrapper.Tests {
         }
         [Test] public void IndependentErrorsHaveSerializedDecisionRequests() {
             var a = new FakeStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) }; var b = new OtherStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) }; var window = new FakeWindow();
-            a.Settings.Actions.Add(BootAction.Continue);
+            a.CreateDefaults().Actions.Add(BootAction.Continue);
             using var run = new BootHarness(window, a, b); run.Start(); run.Tick(); run.Tick(); Assert.That(window.shown, Is.EqualTo(1));
             Assert.That(run.Answer(run.Snapshot.Decision, BootAction.Continue), Is.True); run.Tick(); run.Tick(); Assert.That(window.shown, Is.EqualTo(2));
         }
         [Test] public void FailureWithoutAllowedActionsRemainsBlocking() {
-            var a = new FakeStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) }; a.Settings.Actions.Clear();
+            var a = new FakeStep { execute = (_, _) => Task.FromResult(BootResult.Failed(Failure())) }; a.CreateDefaults().Actions.Clear();
             using var run = new BootHarness(new FakeWindow(), a); run.Start(); run.Tick(); run.Tick(); Assert.That(run.Snapshot.Decision.Choices, Is.Empty); Assert.That(run.Completed.IsCompleted, Is.False);
         }
         [Test] public void SettingsAreFrozenAndOldSnapshotsAreImmutable() {
             var gate = new TaskCompletionSource<BootResult>(); var a = new FakeStep { execute = (_, _) => gate.Task };
-            using var run = new BootHarness(new FakeWindow(), a); var old = run.Snapshot; a.Settings.Background = true; run.Start(); run.Tick();
+            using var run = new BootHarness(new FakeWindow(), a); var old = run.Snapshot; a.CreateDefaults().Background = true; run.Start(); run.Tick();
             Assert.That(run.Snapshot.Steps[0].Background, Is.False); Assert.That(old.State, Is.EqualTo(BootRunState.Prepared)); Assert.That(old.Steps[0].State, Is.EqualTo(BootState.Pending));
         }
         [Test] public void SlowWarningDoesNotRetryOrComplete() {
-            var a = new FakeStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task }; a.Settings.SlowSeconds = 1;
+            var a = new FakeStep { execute = (_, _) => new TaskCompletionSource<BootResult>().Task }; a.CreateDefaults().SlowSeconds = 1;
             using var run = new BootHarness(new FakeWindow(), a); run.Start(); run.Tick(); run.Tick(10); Assert.That(run.Snapshot.Steps[0].Slow, Is.True); Assert.That(run.Completed.IsCompleted, Is.False); Assert.That(a.runs, Is.EqualTo(1));
         }
         [Test] public void PauseExcludesTechnicalAndRotationTime() {

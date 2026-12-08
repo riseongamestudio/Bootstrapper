@@ -8,10 +8,11 @@ namespace RiseOn.Bootstrapper {
     public abstract class BootStep {
         private static readonly List<WeakReference<BootStep>> instances = new();
         private TaskCompletionSource<BootResult> ready = NewReady();
-        private bool bound;
+        private bool bound, included;
+        private Exception bindingError;
         protected BootStep() { lock (instances) instances.Add(new(this)); }
-        public abstract BootStepSettings Settings { get; }
-        public abstract UnityEngine.Object SettingsOwner { get; }
+        /// <summary>Creates pack defaults. Runtime scheduling belongs to the selected boot profile.</summary>
+        public abstract BootStepSettings CreateDefaults();
         public virtual string Name => GetType().Name;
         public virtual string Owner => GetType().Assembly.GetName().Name;
         public virtual string Lane => null;
@@ -22,9 +23,13 @@ namespace RiseOn.Bootstrapper {
             throw new InvalidOperationException("This step does not implement this recovery action.");
         }
         public virtual IEnumerable<string> Validate() { yield break; }
+        public virtual IEnumerable<string> ValidateProfile(BootStepSettings settings, Func<BootStep, BootStepSettings> find) { yield break; }
 
         /// <summary>Returns this attempt's outcome. Canceling the waiter leaves the app session running.</summary>
         public Task<BootResult> WhenReady(CancellationToken token = default) {
+            if (!bound) throw new InvalidOperationException(BootSdk.Session == null ? Name + ": boot has not been activated. Call BootSdk.Start(profile), or wait until Auto has activated boot after the first scene loads." : Name + ": this step is not registered in the active boot run. Inspect BootSdk.Report errors.");
+            if (!included) throw new InvalidOperationException(Name + ": this step is disabled in the active boot profile.");
+            if (bindingError != null) return Task.FromException<BootResult>(bindingError);
             return token.CanBeCanceled ? Wait(ready.Task, token) : ready.Task;
 
             static async Task<BootResult> Wait(Task<BootResult> task, CancellationToken token) {
@@ -39,8 +44,8 @@ namespace RiseOn.Bootstrapper {
             ready.TrySetResult(BootResult.Canceled("Attempt superseded"));
             ready = NewReady();
         }
-        internal void Bind() { if (bound) ResetReady(); bound = true; }
-        internal void ResetSession() { ResetReady(); bound = false; }
+        internal void Bind(bool enabled, Exception error = null) { if (bound) ResetReady(); bound = true; included = enabled; bindingError = error; }
+        internal void ResetSession() { ResetReady(); bound = included = false; bindingError = null; }
         internal static void ResetInstances() {
             lock (instances) {
                 for (var i = instances.Count - 1; i >= 0; i--) {

@@ -10,18 +10,21 @@ namespace RiseOn.Bootstrapper {
         private static BootSession session;
         private static long serial;
         private static bool testing;
-        private static TaskCompletionSource<bool> completion = NewCompletion();
+        private static BootRun run;
+        private static bool activating, catalogReady;
+        private static int thread;
+        internal static Func<string> editorSceneGuid;
         public static BootSnapshot Snapshot => session?.Snapshot;
-        public static Task Completed => completion.Task;
+        public static Task Completed => run?.Completed ?? throw new InvalidOperationException("Boot has not been activated. Call BootSdk.Start(profile), or let Auto activate after the first scene loads.");
         public static BootReport Report => session?.Report;
         internal static Func<bool> testMarker;
         internal static Func<System.Collections.Generic.Dictionary<string, (int Mode, double Delay)>> simulations;
         internal static BootSession Session => session;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() {
+        internal static void Reset() {
             session?.Dispose(); session = null;
-            completion.TrySetCanceled(); completion = NewCompletion();
+            run = null; activating = catalogReady = false; thread = System.Threading.Thread.CurrentThread.ManagedThreadId;
             SetLoop(false);
             BootCatalog.Reset(); BootSettings.Clear();
             testing = testMarker?.Invoke() ?? Resources.Load<TextAsset>("RiseOnBootstrapperTestRun") != null;
@@ -32,30 +35,49 @@ namespace RiseOn.Bootstrapper {
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Prepare() {
-            if (testing) return;
-            BootSettings.Freeze();
-            var entries = new System.Collections.Generic.List<(string, BootStep)>();
-            foreach (var entry in BootCatalog.runtime.Values) {
-                try { entries.Add((entry.id, entry.factory() ?? throw new InvalidOperationException("Factory returned null."))); }
-                catch (Exception exception) { BootCatalog.errors.Add(entry.id + ": step construction failed (" + exception.GetType().Name + ")."); }
+        internal static void CatalogReady() { catalogReady = true; }
+
+        /// <summary>Activates the app's only boot run. Call on Unity's main thread after catalog registration.</summary>
+        public static BootRun Start(BootProfileId profile) {
+            if (System.Threading.Thread.CurrentThread.ManagedThreadId != thread) throw new InvalidOperationException("Call BootSdk.Start on Unity's main thread.");
+            if (!Application.isPlaying) throw new InvalidOperationException("BootSdk.Start is available only while the app is running.");
+            if (!catalogReady) throw new InvalidOperationException("Boot catalog registration has not completed. Call Start from Awake, Start, or later on Unity\'s main thread.");
+            if (run != null) {
+                if (run.Profile != profile) throw new InvalidOperationException($"Boot already started with profile {run.Profile}; cannot start profile {profile} in the same app session.");
+                return run;
             }
-            var plan = new BootPlan(entries);
-            plan.errors.AddRange(BootCatalog.errors);
-            IBootDecisionWindow window = null;
-            var settings = BootSettings.Session;
+            if (activating) throw new InvalidOperationException("Boot activation is reentrant. Step factories must not call BootSdk.Start.");
+            activating = true;
             try {
-                window = settings.decisionViewPrefab != null ? new PrefabBootWindow(settings.decisionViewPrefab, settings.decisionSortingOrder) : BootCatalog.native?.Invoke();
-            } catch (Exception exception) {
-                Debug.LogError($"Bootstrapper decision window construction failed: {exception.GetType().Name}. Native will be used.");
-            }
-            session = new BootSession(++serial, plan, window, () => BootCatalog.native?.Invoke() ?? throw new InvalidOperationException("Native decision window is unavailable."), simulations: simulations?.Invoke(), completion: completion);
-            foreach (var error in plan.errors) Debug.LogError("Bootstrapper configuration: " + error);
-            SetLoop(true);
+                BootSettings.Current.Profile(profile);
+                BootSettings.Freeze();
+                var entries = new System.Collections.Generic.List<(string, BootStep)>();
+                var constructionErrors = new System.Collections.Generic.List<string>();
+                foreach (var entry in BootCatalog.runtime.Values) {
+                    try { entries.Add((entry.id, entry.factory() ?? throw new InvalidOperationException("Factory returned null."))); }
+                    catch (Exception exception) { constructionErrors.Add(entry.id + ": step construction failed: " + exception); }
+                }
+                var plan = new BootPlan(entries, BootSettings.Session.Profile(profile));
+                plan.errors.AddRange(BootCatalog.errors); plan.errors.AddRange(constructionErrors);
+                IBootDecisionWindow window = null;
+                var settings = BootSettings.Session;
+                try {
+                    window = settings.decisionViewPrefab != null ? new PrefabBootWindow(settings.decisionViewPrefab, settings.decisionSortingOrder) : BootCatalog.native?.Invoke();
+                } catch (Exception exception) { plan.errors.Add("Decision window construction failed: " + exception); }
+                session = new BootSession(++serial, plan, window, () => BootCatalog.native?.Invoke() ?? throw new InvalidOperationException("Native decision window is unavailable."), simulations: simulations?.Invoke(), profile: profile);
+                run = new BootRun(profile, session);
+                foreach (var error in plan.errors) Debug.LogError("Bootstrapper configuration: " + error);
+                SetLoop(true);
+                session.Start();
+                return run;
+            } finally { activating = false; }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Start() { session?.Start(); }
+        private static void AutoStart() {
+            if (testing || run != null || !BootSettings.Current.autoStart) return;
+            Start(BootSettings.Current.ResolveScene(0, Application.isEditor ? editorSceneGuid?.Invoke() : null));
+        }
         private static void Tick() {
             if (session == null) return;
             session.Tick();
@@ -65,7 +87,6 @@ namespace RiseOn.Bootstrapper {
         }
         internal static void SetPaused(bool paused) { if (session != null) session.Paused = paused; }
         internal static void Stop() { session?.Dispose(); SetLoop(false); }
-        private static TaskCompletionSource<bool> NewCompletion() { return new(TaskCreationOptions.RunContinuationsAsynchronously); }
         internal static int LoopCount() { return Count(PlayerLoop.GetCurrentPlayerLoop());
             static int Count(PlayerLoopSystem loop) { return (loop.type == typeof(Loop) ? 1 : 0) + (loop.subSystemList?.Sum(Count) ?? 0); }
         }

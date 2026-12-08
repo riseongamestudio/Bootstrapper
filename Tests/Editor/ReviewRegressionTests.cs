@@ -51,20 +51,21 @@ namespace RiseOn.Bootstrapper.Tests {
 
         [Test] public void SettingsUndoRefreshesValidationAndCopiedPlan() {
             var owner = BootSettings.Current;
-            var initial = owner.warmup.Weight;
+            var persisted = AssetDatabase.Contains(owner);
+            var initial = owner.profiles[0].Edit(BootCatalog.editor.Values.Single(x => ReferenceEquals(x.factory(), ShaderSdk.Boot)).id, ShaderSdk.Boot).Weight;
             var provider = new BootSettingsProvider();
             provider.OnActivate("", null);
             try {
                 Undo.IncrementCurrentGroup();
-                typeof(BootSettingsProvider).GetMethod("Change", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(provider, new object[] { owner, (Action)(() => owner.warmup.Weight = 7) });
+                typeof(BootSettingsProvider).GetMethod("Change", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(provider, new object[] { owner, (Action)(() => owner.profiles[0].Edit(BootCatalog.editor.Values.Single(x => ReferenceEquals(x.factory(), ShaderSdk.Boot)).id, ShaderSdk.Boot).Weight = 7) });
                 Undo.FlushUndoRecordObjects();
                 Undo.PerformUndo();
                 var plan = (BootPlan)typeof(BootSettingsProvider).GetField("plan", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(provider);
                 var copied = plan.nodes.Single(x => ReferenceEquals(x.step, ShaderSdk.Boot)).settings.Weight;
-                TestContext.WriteLine("owner after Undo=" + owner.warmup.Weight + "; copied plan=" + copied);
-                Assert.That(owner.warmup.Weight, Is.EqualTo(initial), "Undo must restore the owner.");
-                Assert.That(copied, Is.EqualTo(owner.warmup.Weight), "The settings page must validate and calculate contribution from the restored owner.");
-            } finally { provider.OnDeactivate(); owner.warmup.Weight = initial; Undo.ClearUndo(owner); }
+                TestContext.WriteLine("owner after Undo=" + owner.profiles[0].Edit(BootCatalog.editor.Values.Single(x => ReferenceEquals(x.factory(), ShaderSdk.Boot)).id, ShaderSdk.Boot).Weight + "; copied plan=" + copied);
+                Assert.That(owner.profiles[0].Edit(BootCatalog.editor.Values.Single(x => ReferenceEquals(x.factory(), ShaderSdk.Boot)).id, ShaderSdk.Boot).Weight, Is.EqualTo(initial), "Undo must restore the owner.");
+                Assert.That(copied, Is.EqualTo(owner.profiles[0].Edit(BootCatalog.editor.Values.Single(x => ReferenceEquals(x.factory(), ShaderSdk.Boot)).id, ShaderSdk.Boot).Weight), "The settings page must validate and calculate contribution from the restored owner.");
+            } finally { provider.OnDeactivate(); owner.profiles[0].Edit(BootCatalog.editor.Values.Single(x => ReferenceEquals(x.factory(), ShaderSdk.Boot)).id, ShaderSdk.Boot).Weight = initial; Undo.ClearUndo(owner); if (!persisted) { AssetDatabase.DeleteAsset("Assets/RiseOn/Bootstrapper/Resources/RiseOnBootstrapperSettings.asset"); BootSettings.Clear(); } }
         }
 
         [Test] public void FailureJoiningAnOpenGroupUpdatesItsRequest() {
@@ -97,21 +98,29 @@ namespace RiseOn.Bootstrapper.Tests {
         }
         [Test] public void UndoDependencyRefreshesCycleErrorsAndRedoRestoresThem() {
             var owner = BootSettings.Current;
+            var persisted = AssetDatabase.Contains(owner);
+            var original = EditorJsonUtility.ToJson(owner);
             var provider = new BootSettingsProvider();
-            var previous = owner.warmup.After.ToArray();
-            provider.OnActivate("", null);
+            var id = BootCatalog.editor.Values.Single(x => ReferenceEquals(x.factory(), ShaderSdk.Boot)).id;
             try {
-                var plan = BootPlan.Catalog();
-                var activate = plan.nodes.Single(x => ReferenceEquals(x.step, ShaderSdk.Boot)).id;
+                owner.profiles[0].Edit(id, ShaderSdk.Boot).After.Clear();
+                Undo.FlushUndoRecordObjects(); Undo.ClearUndo(owner);
+                provider.OnActivate("", null);
+                Assert.That(ReadPlan(provider).errors.Any(x => x.Contains("cycle")), Is.False);
                 Undo.IncrementCurrentGroup();
-                typeof(BootSettingsProvider).GetMethod("Change", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(provider, new object[] { owner, (Action)(() => owner.warmup.After.Add(activate)) });
+                typeof(BootSettingsProvider).GetMethod("Change", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(provider, new object[] { owner, (Action)(() => owner.profiles[0].Edit(id, ShaderSdk.Boot).After.Add(id)) });
                 Undo.FlushUndoRecordObjects();
                 Assert.That(ReadPlan(provider).errors.Any(x => x.Contains("cycle")), Is.True);
                 Undo.PerformUndo();
                 Assert.That(ReadPlan(provider).errors.Any(x => x.Contains("cycle")), Is.False);
                 Undo.PerformRedo();
                 Assert.That(ReadPlan(provider).errors.Any(x => x.Contains("cycle")), Is.True);
-            } finally { provider.OnDeactivate(); owner.warmup.After.Clear(); owner.warmup.After.AddRange(previous); Undo.ClearUndo(owner); }
+            } finally {
+                provider.OnDeactivate(); Undo.ClearUndo(owner);
+                EditorJsonUtility.FromJsonOverwrite(original, owner);
+                if (persisted) { EditorUtility.SetDirty(owner); AssetDatabase.SaveAssetIfDirty(owner); }
+                else { AssetDatabase.DeleteAsset("Assets/RiseOn/Bootstrapper/Resources/RiseOnBootstrapperSettings.asset"); BootSettings.Clear(); }
+            }
 
             static BootPlan ReadPlan(BootSettingsProvider provider) { return (BootPlan)typeof(BootSettingsProvider).GetField("plan", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(provider); }
         }
@@ -143,6 +152,7 @@ namespace RiseOn.Bootstrapper.Tests {
 
         [Test] public void ConfigurationIssuesPointToDecisionFields() {
             var owner = BootSettings.Current;
+            var persisted = AssetDatabase.Contains(owner);
             var previous = owner.decisionSortingOrder;
             try {
                 owner.decisionSortingOrder = int.MaxValue;
@@ -155,7 +165,7 @@ namespace RiseOn.Bootstrapper.Tests {
             var gate = new TaskCompletionSource<BootResult>();
             var first = new FakeStep { execute = (_, _) => Task.FromResult(Failure()) };
             var second = new OtherStep { execute = (_, _) => gate.Task };
-            foreach (var step in new[] { first, second }) { step.Settings.Actions.Clear(); step.Settings.Actions.Add(action); }
+            foreach (var step in new[] { first, second }) { step.CreateDefaults().Actions.Clear(); step.CreateDefaults().Actions.Add(action); }
             var window = new GroupWindow();
             using var run = new BootHarness(window, first, second);
             run.Start(); run.Tick(); run.Tick();
@@ -227,9 +237,9 @@ namespace RiseOn.Bootstrapper.Tests {
             provider.OnActivate("", null);
             try {
                 var node = BootPlan.Catalog().nodes.Single(x => ReferenceEquals(x.step, ShaderSdk.Boot));
-                SessionState.SetBool("Bootstrapper.Step." + node.id, false);
+                SessionState.SetBool("Bootstrapper.Step." + BootProfileId.DefaultGuid + "." + node.id, false);
                 provider.ShowIssue(new BootValidationIssue { Step = node.id, Field = "Weight" });
-                Assert.That(SessionState.GetBool("Bootstrapper.Step." + node.id, false), Is.True);
+                Assert.That(SessionState.GetBool("Bootstrapper.Step." + BootProfileId.DefaultGuid + "." + node.id, false), Is.True);
                 Assert.That(typeof(BootSettingsProvider).GetField("focus", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(provider), Is.EqualTo(node.id + ".Weight"));
                 Assert.That(typeof(BootSettingsProvider).GetField("navigate", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(provider), Is.True);
             } finally { provider.OnDeactivate(); }

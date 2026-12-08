@@ -32,6 +32,7 @@ namespace RiseOn.Bootstrapper {
             public void Dispose() { Interlocked.Exchange(ref release, null)?.Invoke(); }
         }
         private readonly BootPlan plan;
+        private readonly BootProfileId profile;
         private readonly Dictionary<BootNode, Attempt> current = new();
         private readonly List<Attempt> history = new();
         private readonly ConcurrentQueue<Action> posted = new();
@@ -73,15 +74,19 @@ namespace RiseOn.Bootstrapper {
             }
         }
 
-        internal BootSession(long id, BootPlan plan, IBootDecisionWindow window, Func<IBootDecisionWindow> native, Func<double> clock = null, Dictionary<string, (int Mode, double Delay)> simulations = null, TaskCompletionSource<bool> completion = null) {
-            Id = id; this.plan = plan; this.window = window; this.native = native; this.clock = clock ?? (() => Time.realtimeSinceStartupAsDouble); this.simulations = simulations;
+        internal BootSession(long id, BootPlan plan, IBootDecisionWindow window, Func<IBootDecisionWindow> native, Func<double> clock = null, Dictionary<string, (int Mode, double Delay)> simulations = null, TaskCompletionSource<bool> completion = null, BootProfileId profile = default) {
+            Id = id; this.profile = profile; this.plan = plan; this.window = window; this.native = native; this.clock = clock ?? (() => Time.realtimeSinceStartupAsDouble); this.simulations = simulations;
             completed = completion ?? new(TaskCreationOptions.RunContinuationsAsynchronously);
             errors.AddRange(plan.errors);
             previous = this.clock();
             foreach (var node in plan.nodes) Reset(node, 1);
             Publish();
         }
-        internal void Start() { if (!disposed && errors.Count is 0) { started = true; Publish(); } }
+        internal void Start() {
+            if (disposed || started) return;
+            if (errors.Count > 0) { completed.TrySetException(new InvalidOperationException("Invalid boot profile: " + string.Join("; ", errors))); return; }
+            started = true; Publish();
+        }
         internal void Post(Attempt attempt, Action action) {
             posted.Enqueue(() => {
                 if (!Current(attempt) || attempt.settled) return;
@@ -212,10 +217,10 @@ namespace RiseOn.Bootstrapper {
             }
         }
         private void Reset(BootNode node, int number) {
-            node.step.Bind();
+            node.step.Bind(node.settings.Enabled, plan.errors.Count > 0 ? new InvalidOperationException("Invalid boot profile: " + string.Join("; ", plan.errors)) : null);
             var attempt = new Attempt { node = node, number = number, state = BootState.Pending, fractions = new float?[node.declaration.stages.Count] };
             current[node] = attempt; history.Add(attempt);
-            if (!node.settings.Enabled) Finish(attempt, BootResult.Skipped("Disabled in owner settings"));
+            if (!node.settings.Enabled) Finish(attempt, BootResult.Skipped("Disabled in active profile"));
         }
         private bool Current(Attempt attempt) { return !disposed && current.TryGetValue(attempt.node, out var value) && ReferenceEquals(value, attempt); }
 
@@ -264,7 +269,7 @@ namespace RiseOn.Bootstrapper {
                 context.decisionCancel?.Cancel(); context.decisionCancel?.Dispose();
                 context.decisionTask = null;
                 context.decisionMembers = members;
-                context.decision = new() { Session = context.Id, Step = owner.node.id, Attempt = owner.number, Failure = failureId, Revision = serial, Group = owner.root, Title = failure.Title, Message = failure.Message, Choices = Array.AsReadOnly(choices), AffectedSteps = Array.AsReadOnly(affected) };
+                context.decision = new() { Session = context.Id, Step = owner.node.id, Attempt = owner.number, Failure = failureId, Revision = serial, Group = owner.root, Title = owner.node.settings.FailureTitle, Message = owner.node.settings.FailureMessage, Choices = Array.AsReadOnly(choices), AffectedSteps = Array.AsReadOnly(affected) };
                 context.decisionCancel = CancellationTokenSource.CreateLinkedTokenSource(context.cancel.Token);
                 if (choices.Length > 0) context.OpenDecision(context.fallback);
             }
@@ -278,7 +283,7 @@ namespace RiseOn.Bootstrapper {
         }
         internal bool Answer(BootDecisionRequest request, BootAction action) {
             if (disposed || decision == null || !ReferenceEquals(request, decision) || request.Session != Id || request.Attempt != decisionOwner.number || !request.Choices.Any(x => x.Action == action)) return false;
-            
+
             var members = decisionMembers;
             decisionMembers = Array.Empty<Attempt>();
             var affected = decision.AffectedSteps.ToArray();
@@ -326,9 +331,9 @@ namespace RiseOn.Bootstrapper {
             var progress = denominator > 0 ? (float)(blocking.Sum(x => (double)x.settings.Weight * states[plan.nodes.IndexOf(x)].Target) / denominator) : (completed.Task.IsCompletedSuccessfully ? 1 : 0);
             if (!completed.Task.IsCompletedSuccessfully) progress = Math.Min(progress, .999999f);
             var indeterminate = blocking.Any(x => !current[x].settled && current[x].fractions.Any(p => !p.HasValue));
-            var next = new BootSnapshot { Session = Id, Version = version + 1, State = SnapshotState(), Steps = Array.AsReadOnly(states), Target = progress, Indeterminate = indeterminate, Paused = paused, ActiveSeconds = ActiveSeconds, Decision = decision, Errors = Array.AsReadOnly(errors.ToArray()) };
+            var next = new BootSnapshot { Profile = profile, Session = Id, Version = version + 1, State = SnapshotState(), Steps = Array.AsReadOnly(states), Target = progress, Indeterminate = indeterminate, Paused = paused, ActiveSeconds = ActiveSeconds, Decision = decision, Errors = Array.AsReadOnly(errors.ToArray()) };
             if (!Same(Snapshot, next)) { Snapshot = next; version++; }
-            Report = new() { ElapsedSeconds = timeline, Session = Id, Source = Application.isEditor ? "Editor" : "Player", Completed = completed.Task.IsCompletedSuccessfully, Errors = Array.AsReadOnly(errors.ToArray()), Attempts = Array.AsReadOnly(history.Select(a => new BootAttemptReport { Step = a.node.id, HasStarted = a.task != null || a.start > 0 || a.result?.Outcome is BootOutcome.Failed, Name = a.node.step.Name, RootError = a.result?.Outcome is BootOutcome.Failed ? a.result.Failure?.Group ?? a.node.id : a.root, ExecutionSource = simulations != null && simulations.TryGetValue(a.node.id, out var simulation) && simulation.Mode is not 0 ? "EditorSimulation" : Application.isEditor ? "Editor" : "Player", Attempt = a.number, Background = a.node.settings.Background, Started = a.start, Ended = a.end, WallSeconds = a.wall, ActiveSeconds = a.active, QueueSeconds = a.queue, UserSeconds = a.user, Result = a.result }).ToArray()) };
+            Report = new() { Profile = profile, ElapsedSeconds = timeline, Session = Id, Source = Application.isEditor ? "Editor" : "Player", Completed = completed.Task.IsCompletedSuccessfully, Errors = Array.AsReadOnly(errors.ToArray()), Attempts = Array.AsReadOnly(history.Select(a => new BootAttemptReport { Step = a.node.id, HasStarted = a.task != null || a.start > 0 || a.result?.Outcome is BootOutcome.Failed, Name = a.node.step.Name, RootError = a.result?.Outcome is BootOutcome.Failed ? a.result.Failure?.Group ?? a.node.id : a.root, ExecutionSource = simulations != null && simulations.TryGetValue(a.node.id, out var simulation) && simulation.Mode is not 0 ? "EditorSimulation" : Application.isEditor ? "Editor" : "Player", Attempt = a.number, Background = a.node.settings.Background, Started = a.start, Ended = a.end, WallSeconds = a.wall, ActiveSeconds = a.active, QueueSeconds = a.queue, UserSeconds = a.user, Result = a.result }).ToArray()) };
 
             static bool Same(BootSnapshot a, BootSnapshot b) {
                 if (a == null || a.State != b.State || a.Target != b.Target || a.Indeterminate != b.Indeterminate || a.Paused != b.Paused || a.ActiveSeconds != b.ActiveSeconds || a.Decision != b.Decision || !a.Errors.SequenceEqual(b.Errors)) return false;

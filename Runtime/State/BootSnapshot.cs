@@ -24,6 +24,7 @@ namespace RiseOn.Bootstrapper {
         public string RootError { get; internal set; }
     }
     public sealed class BootSnapshot {
+        public BootProfileId Profile { get; internal set; }
         public long Session { get; internal set; }
         public long Version { get; internal set; }
         public BootRunState State { get; internal set; }
@@ -52,6 +53,7 @@ namespace RiseOn.Bootstrapper {
         public BootResult Result { get; internal set; }
     }
     public sealed class BootReport {
+        public BootProfileId Profile { get; internal set; }
         public double ElapsedSeconds { get; internal set; }
         public long Session { get; internal set; }
         public string Source { get; internal set; }

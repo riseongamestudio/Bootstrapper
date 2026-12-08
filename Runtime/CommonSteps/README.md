@@ -2,7 +2,7 @@
 
 [Về tổng quan](../../README.md)
 
-Dev chọn ShaderVariantCollection để bật ShaderSdk.Boot. Warmup mặc định tắt, lane HeavyLocal, tiến độ theo số collection. Dev profile collection thực vì một lần WarmUp có thể gây frame dài.
+Dev chọn ShaderVariantCollection trong Bootstrapper settings và bật ShaderSdk.Boot trong profile cần warmup. Warmup mặc định tắt, lane HeavyLocal, tiến độ theo số collection. Dev profile collection thực vì một lần WarmUp có thể gây frame dài.
 
 Dev cài Addressables 2.7.6+ để dùng AddressablesSdk.Boot qua versionDefines. Bước giữ/release initialization handle cả khi lỗi/hủy; dev đọc PercentComplete như tiến độ operation, không phải bytes.
 

@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### Sửa lỗi
+
+- Dev rời trang với profile thêm, xóa hoặc đổi tên chưa Apply đều nhận xác nhận Apply keys and callers / Discard key edits. Discard phục hồi tên và thành viên đã Apply; profile đã xóa trở lại với lịch mặc định, lịch của profile còn giữ nguyên. Profile mới đang được default/scene tham chiếu phải bỏ gán trước khi Discard; scripts và bindings không bị sửa.
+
+
+### Thay đổi
+
+- Dev dùng Utils 6.0.0 để Preview/Refactor profile chỉ phân tích assembly liên quan, bao gồm các nhánh conditional. Mapping giữ nguyên khi nạp lại scene đầu và từ chối mapping mâu thuẫn trong cùng phiên.
+
+- Dev cấu hình lịch boot theo profile của Bootstrapper 4.0.0; pack khai mặc định qua `CreateDefaults()` và giữ cấu hình nghiệp vụ riêng.
+- Consumer nhận lỗi rõ khi chờ trước kích hoạt hoặc khi profile tắt step; dependency RiseOn khớp các version đã kiểm trong sandbox local.
+- Dev dùng Auto mặc định (scene chưa gán dùng Default) hoặc `BootSdk.Start(BootProfileId)`; mỗi phiên app chỉ có một `BootRun`, cùng profile trả lại run đó, khác profile báo lỗi.
+- Editor có profile, bảng scene GUID, sinh key có kiểu, Preview/Refactor/Revert qua CodeRename và validator từng profile.
+- Build bake GUID sang actual build index vào bản scene đầu; source scene/settings không bị sửa. Generator giữ đúng singleton của SDK cả khi facade trả kiểu BootStep cơ sở.
+
 ## [3.1.0] - 2026-12-07
 
 ### Thay đổi

@@ -59,11 +59,33 @@ namespace RiseOn.Bootstrapper {
         internal const string ResourcePath = "RiseOnBootstrapperSettings";
         private static BootSettings current;
         private static BootSettings frozen;
+        private static Dictionary<int, string> playerScenes;
+        internal static void InstallSceneProfiles(int[] indices, string[] profiles) {
+            if (indices.Length != profiles.Length) throw new InvalidOperationException("Invalid built boot scene profile mapping.");
+            var mapping = new Dictionary<int, string>();
+            for (var i = 0; i < indices.Length; i++) mapping.Add(indices[i], profiles[i]);
+            if (playerScenes != null) {
+                if (playerScenes.Count != mapping.Count || playerScenes.Any(entry => !mapping.TryGetValue(entry.Key, out var profile) || profile != entry.Value))
+                    throw new InvalidOperationException("The boot scene profile mapping changed during the app session.");
+                return;
+            }
+            playerScenes = mapping;
+        }
         [SerializeField] internal BootDecisionView decisionViewPrefab;
         [SerializeField] internal int decisionSortingOrder = 32760;
         [SerializeField] internal int loadingSortingOrder = 10000;
-        [SerializeField] internal BootStepSettings addressables = Stage("Initialize", "Preparing content");
-        [SerializeField] internal BootStepSettings warmup = Warmup();
+        [SerializeField] internal bool autoStart = true;
+        [SerializeField] internal string defaultProfile = BootProfileId.DefaultGuid;
+        [SerializeField] internal List<BootProfileSettings> profiles = new() { BootProfileSettings.Default() };
+        [SerializeField] internal List<BootSceneProfile> scenes = new();
+        internal BootProfileSettings Profile(BootProfileId id) {
+            return profiles.SingleOrDefault(x => x.id == id.Guid) ?? throw new InvalidOperationException("Unknown boot profile " + id + ". Apply profile keys in Project Settings > RiseOn > Bootstrapper.");
+        }
+        internal BootProfileId ResolveScene(int index, string guid = null) {
+            if (guid != null) return new BootProfileId(scenes.SingleOrDefault(x => x.sceneGuid == guid)?.profile ?? defaultProfile);
+            if (playerScenes == null) throw new InvalidOperationException("The build is missing its boot scene profile mapping. Build with the Bootstrapper build processor enabled.");
+            return new BootProfileId(playerScenes.TryGetValue(index, out var profile) ? profile : defaultProfile);
+        }
         [SerializeField] internal List<ShaderVariantCollection> shaders = new();
         internal static BootSettings Current {
             get {
@@ -75,17 +97,18 @@ namespace RiseOn.Bootstrapper {
         }
         internal static BootSettings Session => frozen != null ? frozen : Current;
         internal static void Clear() {
-            if (frozen != null) Destroy(frozen);
-            frozen = null;
-            if (current != null && (current.hideFlags & HideFlags.DontSave) is not 0) Destroy(current);
+            if (frozen != null) Release(frozen);
+            frozen = null; playerScenes = null;
+            if (current != null && (current.hideFlags & HideFlags.DontSave) is not 0) Release(current);
             current = null;
         }
+        private static void Release(BootSettings settings) { if (Application.isPlaying) Destroy(settings); else DestroyImmediate(settings); }
         internal static void Freeze() {
             frozen = Instantiate(Current); frozen.name = ResourcePath; frozen.hideFlags = HideFlags.DontSave;
         }
         internal static BootStepSettings Stage(string key, string text) {
             var settings = new BootStepSettings(); settings.Stages.Add(new(key, text)); return settings;
         }
-        private static BootStepSettings Warmup() { var settings = Stage("Warmup", "Preparing shaders"); settings.Enabled = false; return settings; }
+
     }
 }

@@ -1,0 +1,62 @@
+﻿using System;
+using System.Collections;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using UnityEngine.TestTools;
+
+namespace RiseOn.Bootstrapper.Tests {
+    [PrebuildSetup("RiseOn.Bootstrapper.Testing.BootTestSetup")]
+    public class BootActivationTests {
+        internal enum Stage { Initialize }
+        internal sealed class Service : BootStep {
+            internal int calls;
+            public override BootStepSettings CreateDefaults() { return new() { Stages = { new("Initialize", "Service") } }; }
+            public override void Declare(BootDeclaration declaration) { declaration.Stages<Stage>(); }
+            public override Task<BootResult> ExecuteAsync(BootContext context, CancellationToken token) { calls++; context.Begin(Stage.Initialize); return Task.FromResult(BootResult.Succeeded()); }
+        }
+        [UnityTest] public IEnumerator StartReturnsOneRunRejectsOtherProfilesAndSurvivesSceneChanges() {
+            var catalog = BootCatalog.runtime.Values.ToArray();
+            BootSdk.Reset();
+            var settings = BootSettings.Current;
+            var original = settings.profiles.ToArray();
+            var service = new Service();
+            var first = BootProfileSettings.Default(); var other = new BootProfileSettings { name = "Other" };
+            settings.profiles.Clear(); settings.profiles.Add(first); settings.profiles.Add(other);
+            BootCatalog.RegisterStages(new[] { Stage.Initialize }, new[] { "Initialize" });
+            BootCatalog.Register("ActivationTest:Service", () => service, false);
+            Assert.Throws<InvalidOperationException>(() => BootSdk.Start(BootProfileId.Default));
+            BootSdk.CatalogReady();
+            try {
+                Assert.Throws<InvalidOperationException>(() => _ = BootSdk.Completed);
+                Assert.Throws<InvalidOperationException>(() => BootSdk.Start(new BootProfileId("99999999999999999999999999999999")));
+                Assert.That(BootSdk.Snapshot, Is.Null);
+                var wrongThread = Task.Run(() => {
+                    try { BootSdk.Start(BootProfileId.Default); return (Exception)null; }
+                    catch (Exception error) { return error; }
+                }).GetAwaiter().GetResult();
+                Assert.That(wrongThread, Is.TypeOf<InvalidOperationException>());
+                Assert.That(wrongThread.Message, Does.Contain("main thread"));
+                var run = BootSdk.Start(BootProfileId.Default);
+                Assert.That(BootSdk.Start(BootProfileId.Default), Is.SameAs(run));
+                Assert.That(BootSdk.Completed, Is.SameAs(run.Completed));
+                Assert.Throws<InvalidOperationException>(() => BootSdk.Start(new BootProfileId(other.id)));
+                var scene = UnityEngine.SceneManagement.SceneManager.CreateScene("Activation additive");
+                for (var i = 0; i < 30 && !run.Completed.IsCompleted; i++) yield return null;
+                Assert.That(run.Completed.IsCompletedSuccessfully, Is.True);
+                Assert.That(service.calls, Is.EqualTo(1));
+                Assert.That(BootSdk.LoopCount(), Is.EqualTo(1));
+                Assert.That(run.Report.Profile, Is.EqualTo(BootProfileId.Default));
+                yield return UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(scene);
+                BootSdk.Stop();
+                Assert.That(BootSdk.Start(BootProfileId.Default), Is.SameAs(run));
+            } finally {
+                settings.profiles.Clear(); settings.profiles.AddRange(original);
+                BootSdk.Reset();
+                foreach (var entry in catalog) BootCatalog.Register(entry.id, entry.factory, false);
+                BootSdk.CatalogReady();
+            }
+        }
+    }
+}

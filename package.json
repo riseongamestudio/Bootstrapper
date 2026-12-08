@@ -1,15 +1,15 @@
 {
   "name": "com.riseon.bootstrapper",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "displayName": "RiseOn Bootstrapper",
   "description": "Typed application boot steps, recovery, and loading progress for Unity",
   "unity": "6000.3",
-  "documentationUrl": "https://github.com/riseongamestudio/Bootstrapper/blob/v3.1.0/README.md",
+  "documentationUrl": "https://github.com/riseongamestudio/Bootstrapper/blob/v4.0.0/README.md",
   "author": {
     "name": "RiseOn"
   },
   "dependencies": {
-    "com.riseon.utils": "5.1.1",
+    "com.riseon.utils": "6.0.0",
     "com.unity.ugui": "2.0.0",
     "com.unity.modules.androidjni": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",

@@ -38,7 +38,9 @@ namespace RiseOn.Bootstrapper.Generator {
                 if (type.Arity > 0 || !Accessible(type)) { Error(type, "Concrete boot types must be nongeneric and accessible from generated code."); continue; }
                 var name = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 var members = types.SelectMany(x => x.GetMembers()).Where(x => x.IsStatic && Accessible(x.ContainingType) && x.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal)
-                    .Where(x => x is IPropertySymbol p && p.GetMethod != null && p.Parameters.Length is 0 && SymbolEqualityComparer.Default.Equals(p.Type, type) || x is IFieldSymbol f && SymbolEqualityComparer.Default.Equals(f.Type, type)).ToArray();
+                    .Where(x => Exposes(x, type, compilation))
+                    .GroupBy(x => Storage(x, compilation), SymbolEqualityComparer.Default)
+                    .Select(group => group.OrderBy(x => x.DeclaredAccessibility is Accessibility.Public ? 0 : 1).ThenBy(x => x.ToDisplayString(), StringComparer.Ordinal).First()).ToArray();
                 if (members.Length > 1) { Error(type, "Expose exactly one static step object; multiple factories are ambiguous."); continue; }
                 string factory;
                 if (members.Length is 1) factory = members[0].ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "." + members[0].Name;
@@ -85,6 +87,42 @@ namespace RiseOn.Bootstrapper.Generator {
             context.AddSource("RiseOn.Bootstrapper.Catalog.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
 
             void Error(ISymbol symbol, string message) { context.ReportDiagnostic(Diagnostic.Create(invalid, symbol.Locations.FirstOrDefault(), symbol.ToDisplayString() + ": " + message)); }
+        }
+        private static ISymbol Storage(ISymbol member, Compilation compilation) {
+            var visited = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            while (member is IPropertySymbol && visited.Add(member)) {
+                var declaration = member.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() as PropertyDeclarationSyntax;
+                if (declaration == null) break;
+                var expression = declaration.ExpressionBody?.Expression;
+                var getter = declaration.AccessorList?.Accessors.FirstOrDefault(x => x.Keyword.ValueText is "get");
+                if (expression == null) expression = getter?.ExpressionBody?.Expression;
+                if (expression == null && getter?.Body?.Statements.Count is 1 && getter.Body.Statements[0] is ReturnStatementSyntax returned) expression = returned.Expression;
+                if (expression == null) break;
+                var referenced = compilation.GetSemanticModel(expression.SyntaxTree).GetSymbolInfo(expression).Symbol;
+                if (referenced is not (IFieldSymbol or IPropertySymbol) || !referenced.IsStatic) break;
+                member = referenced;
+            }
+            return member;
+        }
+        private static bool Exposes(ISymbol member, INamedTypeSymbol step, Compilation compilation) {
+            var declared = member is IPropertySymbol property && property.GetMethod != null && property.Parameters.Length is 0 ? property.Type : member is IFieldSymbol field ? field.Type : null;
+            if (SymbolEqualityComparer.Default.Equals(declared, step)) return true;
+            if (declared?.ToDisplayString() is not "RiseOn.Bootstrapper.BootStep") return false;
+            foreach (var reference in member.DeclaringSyntaxReferences) {
+                var syntax = reference.GetSyntax();
+                var expressions = new List<Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax>();
+                if (syntax is PropertyDeclarationSyntax declaration) {
+                    if (declaration.ExpressionBody != null) expressions.Add(declaration.ExpressionBody.Expression);
+                    if (declaration.Initializer != null) expressions.Add(declaration.Initializer.Value);
+                    foreach (var getter in declaration.AccessorList?.Accessors.Where(x => x.Keyword.ValueText is "get") ?? Enumerable.Empty<AccessorDeclarationSyntax>()) {
+                        if (getter.ExpressionBody != null) expressions.Add(getter.ExpressionBody.Expression);
+                        if (getter.Body != null) expressions.AddRange(getter.Body.Statements.OfType<ReturnStatementSyntax>().Where(x => x.Expression != null).Select(x => x.Expression));
+                    }
+                } else if (syntax is VariableDeclaratorSyntax variable && variable.Initializer != null) expressions.Add(variable.Initializer.Value);
+                var model = compilation.GetSemanticModel(syntax.SyntaxTree);
+                if (expressions.Any(expression => SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(expression).Type, step))) return true;
+            }
+            return false;
         }
         private static bool Derives(INamedTypeSymbol type, string name) {
             for (var parent = type.BaseType; parent != null; parent = parent.BaseType) if (parent.ToDisplayString() == name) return true;

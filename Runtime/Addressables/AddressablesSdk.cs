@@ -9,8 +9,7 @@ namespace RiseOn.Bootstrapper {
         public static InitializeStep Boot { get; } = new();
         public enum Stage { Initialize }
         public class InitializeStep : BootStep {
-            public override BootStepSettings Settings => BootSettings.Current.addressables;
-            public override UnityEngine.Object SettingsOwner => BootSettings.Current;
+            public override BootStepSettings CreateDefaults() { return BootSettings.Stage("Initialize", "Preparing content"); }
             public override string Name => "Initialize Addressables";
             public override void Declare(BootDeclaration declaration) { declaration.Stages<Stage>(); }
             public override async Task<BootResult> ExecuteAsync(BootContext context, CancellationToken token) {

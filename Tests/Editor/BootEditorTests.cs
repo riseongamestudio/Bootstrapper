@@ -14,6 +14,19 @@ namespace RiseOn.Bootstrapper.Tests {
             Assert.That(BootCatalog.native, Is.Not.Null);
         }
 
+        [Test] public void GeneratedCatalogPreservesPublicSdkFacadeIdentityIncludingBaseTypedProperties() {
+            var plan = BootPlan.Catalog();
+            var facades = System.AppDomain.CurrentDomain.GetAssemblies().Where(assembly => assembly.GetName().Name.StartsWith("RiseOn.") && !assembly.GetName().Name.Contains("Editor") && !assembly.GetName().Name.Contains("Test"))
+                .SelectMany(assembly => assembly.GetTypes()).Where(type => !type.ContainsGenericParameters)
+                .SelectMany(type => type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
+                .Where(property => typeof(BootStep).IsAssignableFrom(property.PropertyType) && property.GetIndexParameters().Length is 0).ToArray();
+            Assert.That(facades.Length, Is.GreaterThan(0));
+            foreach (var facade in facades) {
+                var step = (BootStep)facade.GetValue(null);
+                Assert.That(plan.nodes.Any(node => ReferenceEquals(node.step, step)), Is.True, facade.DeclaringType.FullName + "." + facade.Name + " must be the registered object, not a second constructed instance.");
+            }
+        }
+
         [Test] public void CatalogDoesNotOwnSceneLoading() {
             Assert.That(BootPlan.Catalog().nodes.Any(x => x.step.GetType().Assembly.GetName().Name.StartsWith("RiseOn.Bootstrapper") && x.step.Lane is "SceneQueue"), Is.False);
         }

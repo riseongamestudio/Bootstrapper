@@ -19,8 +19,7 @@ namespace RiseOn.Bootstrapper.Tests {
             internal Task<BootResult> result;
             internal int runs;
             internal FirstStep() { settings.Stages.Add(new("Run", "Starting")); }
-            public override BootStepSettings Settings => settings;
-            public override Object SettingsOwner => null;
+            public override BootStepSettings CreateDefaults() { return settings; }
             public override bool CanRetry => true;
             public override void Declare(BootDeclaration declaration) { declaration.Stages<Stage>(); }
             public override Task<BootResult> ExecuteAsync(BootContext context, CancellationToken token) { runs++; return result; }
@@ -64,7 +63,8 @@ namespace RiseOn.Bootstrapper.Tests {
 
         private static IEnumerator CheckGroup(bool sceneInput) {
             Assert.That(EventSystem.current, Is.Null, "Start without a preexisting EventSystem.");
-            var scene = sceneInput ? new GameObject("Scene dialog input", typeof(EventSystem), typeof(StandaloneInputModule)) : null;
+            // Only ownership is under test; a legacy input module would require the old Input backend.
+            var scene = sceneInput ? new GameObject("Scene dialog input", typeof(EventSystem)) : null;
             if (scene != null) scene.name = "Scene dialog input";
             BootCatalog.RegisterStages(new[] { Stage.Run }, new[] { "Run" });
             var failure = BootResult.Failed(new BootFailure("OverlayTest", "Shared", "Run", "Unavailable", "Try again", new[] { BootAction.Retry }, group: "SharedRoot"));
