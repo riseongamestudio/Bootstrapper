@@ -113,6 +113,7 @@ namespace RiseOn.Bootstrapper {
                 var value = readDark();
                 if (dark == value) return;
                 dark = value;
+                RiseOn.Utils.UIToolkitTheme.Apply(overlay, value);
                 overlay.EnableInClassList("boot-dark", value);
                 overlay.EnableInClassList("boot-light", !value);
             }

@@ -22,7 +22,7 @@ Dev dùng orchestration trên Android, iOS, desktop và WebGL; validator kiểm 
 |---|---|---|---|
 | Unity | 6000.3 | Cài Unity Hub | Editor và PlayerLoop |
 | Odin Inspector | SDK có license | Cài tay từ Asset Store | Các pack RiseOn đều yêu cầu Odin; thiếu Odin chỉ báo lỗi Requirements |
-| `com.riseon.utils` | 6.0.0 | Tự cài theo `package.json`, registry RiseOn | Controls settings, Undo và deferred save |
+| `com.riseon.utils` | 6.1.0 | Tự cài theo `package.json`, registry RiseOn | Controls settings, Undo và deferred save |
 | `com.unity.ugui` | 2.0.0 | Tự cài theo `package.json`, Unity Registry | Loading prefab chỉ vẽ |
 | `com.annulusgames.lit-motion` | 2.0.2 | Tự cài theo `package.json`, OpenUPM | Fade loading và dialog Editor |
 | `com.unity.modules.androidjni` | 1.0.0 | Module có sẵn của Unity | Android AlertDialog |
@@ -43,7 +43,7 @@ Dev thêm registry vào `Packages/manifest.json`:
     { "name": "RiseOn", "url": "https://upm.riseongamestudio.com", "scopes": ["com.riseon"] },
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.annulusgames", "com.cysharp"] }
   ],
-  "dependencies": { "com.riseon.bootstrapper": "4.0.0" }
+  "dependencies": { "com.riseon.bootstrapper": "4.0.1" }
 }
 ```
 <!-- /riseon:self-install -->

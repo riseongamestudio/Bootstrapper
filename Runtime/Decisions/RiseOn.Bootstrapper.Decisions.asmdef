@@ -3,7 +3,8 @@
   "rootNamespace": "RiseOn.Bootstrapper.Decisions",
   "references": [
     "RiseOn.Bootstrapper",
-    "LitMotion"
+    "LitMotion",
+    "RiseOn.Utils"
   ],
   "includePlatforms": [],
   "defineConstraints": [

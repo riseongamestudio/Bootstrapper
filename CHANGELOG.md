@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-09
+
+- Dev dùng theme control chung của Utils cho toàn bộ control con trong view giả lập, kể cả thanh cuộn khi nội dung tràn.
+
 ## [4.0.0] - 2026-12-08
 
 ### Sửa lỗi
