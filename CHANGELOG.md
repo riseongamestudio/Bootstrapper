@@ -1,94 +1,96 @@
 # Changelog
 
-Định dạng [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version theo [Semantic Versioning](https://semver.org/).
+Format [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version according to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Generator đăng ký BootStep không còn tự chèn assembly attribute linker, tránh trùng khi nhiều RiseOn generator cùng chạy trong một assembly.
+## [4.0.2] - 2026-12-11
+
+- The BootStep registration generator no longer automatically inserts the assembly attribute linker, avoiding duplicates when multiple RiseOn generators run in the same assembly.
 - Consumers do not need to declare `AlwaysLinkAssembly`; remove any temporary consumer declaration after upgrading to this version.
 
 ## [4.0.1] - 2026-12-09
 
-- Dev dùng theme control chung của Utils cho toàn bộ control con trong view giả lập, kể cả thanh cuộn khi nội dung tràn.
+- The developer uses the Utils general control theme for all child controls in the simulated view, including the scroll bar when the content overflows.
 
 ## [4.0.0] - 2026-12-08
 
-### Sửa lỗi
+### Bug fixes
 
-- Dev rời trang với profile thêm, xóa hoặc đổi tên chưa Apply đều nhận xác nhận Apply keys and callers / Discard key edits. Discard phục hồi tên và thành viên đã Apply; profile đã xóa trở lại với lịch mặc định, lịch của profile còn giữ nguyên. Profile mới đang được default/scene tham chiếu phải bỏ gán trước khi Discard; scripts và bindings không bị sửa.
+- Dev leaves the page with a profile added, deleted or renamed without Apply and receives confirmation. Apply keys and callers / Discard key edits. Discard restores applied names and members; The deleted profile returns to the default calendar, the profile's calendar remains intact. New profiles being referenced by default/scene must be unassigned before Discard; scripts and bindings are not edited.
 
 
-### Thay đổi
+### Change
 
-- Dev dùng Utils 6.0.0 để Preview/Refactor profile chỉ phân tích assembly liên quan, bao gồm các nhánh conditional. Mapping giữ nguyên khi nạp lại scene đầu và từ chối mapping mâu thuẫn trong cùng phiên.
+- Dev uses Utils 6.0.0 to Preview/Refactor profile only analyzes related assembly, including conditional branches. Mapping remains the same when reloading the first scene and rejects conflicting mappings within the same session.
 
-- Dev cấu hình lịch boot theo profile của Bootstrapper 4.0.0; pack khai mặc định qua `CreateDefaults()` và giữ cấu hình nghiệp vụ riêng.
-- Consumer nhận lỗi rõ khi chờ trước kích hoạt hoặc khi profile tắt step; dependency RiseOn khớp các version đã kiểm trong sandbox local.
-- Dev dùng Auto mặc định (scene chưa gán dùng Default) hoặc `BootSdk.Start(BootProfileId)`; mỗi phiên app chỉ có một `BootRun`, cùng profile trả lại run đó, khác profile báo lỗi.
-- Editor có profile, bảng scene GUID, sinh key có kiểu, Preview/Refactor/Revert qua CodeRename và validator từng profile.
-- Build bake GUID sang actual build index vào bản scene đầu; source scene/settings không bị sửa. Generator giữ đúng singleton của SDK cả khi facade trả kiểu BootStep cơ sở.
+- Dev configures boot schedule according to Bootstrapper 4.0.0 profile; pack is declared by default via `CreateDefaults()` and keeps its own business configuration.
+- The consumer receives a clear error when waiting before activating or when the profile turns off the step; RiseOn dependency matches the versions checked in the local sandbox.
+- Dev uses default Auto (unassigned scene uses Default) or `BootSdk.Start(BootProfileId)`; Each app session has only one `BootRun`, the same profile returns that run, different profiles return errors.
+- Editor has profile, scene GUID table, typed key generation, Preview/Refactor/Revert via CodeRename and validator for each profile.
+- Build bake GUID to actual build index in the first scene version; source scene/settings are not edited. The generator maintains the SDK's singleton even when the facade returns the base BootStep type.
 
 ## [3.1.0] - 2026-12-07
 
-### Thay đổi
+### Change
 
-- Tác giả bước bàn giao gameplay dùng `BootDeclaration.RequiresBlockingSteps()` để graph tự đợi mọi step đang bật và không Background; dev xem dependency Required trên settings, sửa vòng phụ thuộc hoặc handoff Background trước khi chạy. API bổ sung không đổi contract step hiện có.
+- The author of the gameplay handover step uses `BootDeclaration.RequiresBlockingSteps()` so that the graph automatically waits for every step that is on and not in the background; Developers view Required dependencies on settings, edit dependency loops or handoff Background before running. The additional API does not change the existing contract step.
 
 ## [3.0.1] - 2026-12-07
 
 ### Fixed
 
-- Dev cài Bootstrapper từ registry có thể import và dùng `BootLoading.prefab` trong project Unity sạch; prefab giữ newline cuối đúng định dạng YAML.
+- Developers who install Bootstrapper from the registry can import and use `BootLoading.prefab` in a clean Unity project; prefab keeps the last newline in correct YAML format.
 
 
 ## [3.0.0] - 2026-12-06
 
 ### Changed
 
-- Dev dùng duy nhất `RiseOn.Scene.SceneSdk` cho scene API và cặp Boot Load/Activate; Bootstrapper chỉ điều phối, giữ nguyên contract BootStep/BootDeclaration/BootContext/BootResult.
-- Dev tạo settings bằng một nút tại `Assets/RiseOn/Bootstrapper/Resources/RiseOnBootstrapperSettings.asset`; tool không mở native save picker và không di chuyển asset cũ.
-- Dev build Android/iOS/desktop/WebGL qua cùng validator cấu hình, không có chặn theo target. Native decision dialog vẫn dành cho Android/iOS; desktop/WebGL dùng Decision View Prefab khi cần hỏi người chơi.
-- Dev cài Utils tối thiểu 5.1.1, khớp phiên bản được kiểm cùng đợt.
-- Dev chạy loading mẫu và custom Decision View trên Windows theo app theme, không gọi bridge mobile. Tác giả cả hai loại view override `ReadTheme()` để cung cấp theme riêng; `null` giữ nguyên giao diện prefab trên macOS/Linux/WebGL. Dev chỉ đọc `IsDark` khi view có nguồn theme; lỗi đọc OS vẫn được báo.
+- Developers only use `RiseOn.Scene.SceneSdk` for scene API and Boot Load/Activate pairs; Bootstrapper only coordinates and maintains the BootStep/BootDeclaration/BootContext/BootResult contract.
+- Dev creates settings with a button at `Assets/RiseOn/Bootstrapper/Resources/RiseOnBootstrapperSettings.asset`; The tool does not open the native save picker and does not move old assets.
+- Dev builds Android/iOS/desktop/WebGL through the same validator configuration, no target blocking. Native decision dialog is still for Android/iOS; desktop/WebGL uses Decision View Prefab when it needs to ask the player.
+- Dev installs Utils at least 5.1.1, matching version tested in the same batch.
+- Dev runs sample loading and custom Decision View on Windows according to app theme, not calling bridge mobile. Author both view types override `ReadTheme()` to provide their own themes; `null` preserves the prefab interface on macOS/Linux/WebGL. Dev only reads `IsDark` when the view has a theme source; OS reading error is still reported.
 
-### Nâng cấp (breaking)
+### Breaking
 
-- Dev bỏ `RiseOn.Bootstrapper.SceneSdk`, cài Scene và dùng `RiseOn.Scene.SceneSdk.Boot.Load` / `.Activate` cho predecessor. Dev cấu hình loading/đích/LoadingSceneBinding/BootLoadingExit trong owner Scene trên trang Bootstrapper; không còn scene settings, Loading View Prefab hoặc Play from boot scene của Bootstrapper.
-- Dev đặt BootLoadingView prefab trực tiếp trong loading scene nếu cần tiến độ; Scene quản lý việc rời loading. Dev dùng Play Mode Start Scene của Unity khi muốn ép play từ loading.
-- Dev chuyển settings cũ từ `Assets/Resources/RiseOnBootstrapperSettings.asset` sang đường dẫn chuẩn bằng Project window, giữ `.meta`; tool không tự chuyển. Tác giả pack tiếp tục dùng nguyên contract BootStep.
+- Dev removes `RiseOn.Bootstrapper.SceneSdk`, installs Scene and uses `RiseOn.Scene.SceneSdk.Boot.Load` / `.Activate` for predecessor. Dev configures loading/destination/LoadingSceneBinding/BootLoadingExit in owner Scene on Bootstrapper page; No more scene settings, Loading View Prefab or Play from boot scene of Bootstrapper.
+- Dev places the BootLoadingView prefab directly in the loading scene if progress is needed; Scene managing leaving loading. Developers use Unity's Play Mode Start Scene when they want to force play from loading.
+- Dev moves old settings from `Assets/Resources/RiseOnBootstrapperSettings.asset` to standard path using Project window, keeping `.meta`; tool does not switch automatically. The pack author continues to use the original BootStep contract.
 
 ## [2.0.0] - 2026-12-05
 
 ### Changed
 
-- Dev chọn Decision View Prefab kế thừa BootDecisionView + UIDocument thay type/factory catalog; pack quản lý instance, PanelSettings riêng, revision và cancellation qua contract IBootDecisionWindow hiện có.
-- Người chơi tiếp tục dùng native dialog mặc định. Editor dùng UI Toolkit, theo skin đang dùng; bỏ EventSystem tự tạo và Dark native preview lưu trên máy. Android dialog và loading mẫu theo light/dark OS.
-- Dev chọn Loading View Prefab hoặc giữ loading scene tự vẽ bằng uGUI. Decision sorting order mặc định 32760, loading 10000; cả hai sửa được trong settings.
+- Dev chooses Decision View Prefab to inherit BootDecisionView + UIDocument instead of type/factory catalog; The pack manages instances, separate PanelSettings, revisions and cancellations via the existing IBootDecisionWindow contract.
+- Players continue to use the default native dialog. Editor uses UI Toolkit, according to the skin in use; remove the self-created EventSystem and Dark native preview saved on the device. Android dialog and loading sample according to light/dark OS.
+- Dev chooses Loading View Prefab or keeps loading scene drawn using uGUI. Decision sorting order default 32760, loading 10000; Both can be edited in settings.
 
 ### Fixed
 
-- Người chơi iOS nhận dialog revision mới sau khi UIKit đóng dialog cũ; hủy request đang chờ hoặc owner cũ không chọn action và không đóng nhầm revision mới.
-- Dev đọc nhãn Startup có dấu rút gọn và tooltip đầy đủ khi trang settings hẹp; các scene/prefab picker và sorting order vẫn sửa được.
+- iOS players receive the new revision dialog after UIKit closes the old dialog; Cancel the pending request or the old owner did not select an action and did not mistakenly close the new revision.
+- Dev reads the Startup label with a shortened mark and full tooltip when the settings page is narrow; The scene/prefab picker and sorting order can still be edited.
 
-### Nâng cấp từ 1.x (breaking)
+### Upgrading from 1.x (breaking)
 
-- Dev thay class window thuần C# bằng component kế thừa BootDecisionView, giữ ShowAsync(BootDecisionRequest, CancellationToken); thêm UIDocument/UXML/USS/PanelSettings trên prefab root đang bật và gán Decision View Prefab trong Project Settings > RiseOn > Bootstrapper. Để trống để tiếp tục dùng Native. Field window cũ và BootCatalog.RegisterWindow đã bỏ; generator không đăng ký IBootDecisionWindow nữa.
-- Dev chuyển theme view riêng sang class boot-light/boot-dark hoặc override ApplyTheme(bool), không thêm Canvas/EventSystem vào decision prefab. Theme Editor luôn theo skin; khóa EditorPrefs DarkDialogs cũ không còn được đọc.
-- Dev kiểm Loading sorting order 10000 khi đang có BootLoadingView trong scene. Chỉ dùng một cách: gán Loading View Prefab hoặc đặt view trong scene. Bỏ BootLoadingTheme nếu view riêng sở hữu màu mỹ thuật. Package thêm dependency module UI Toolkit và dùng Utils 4.2.0 đã phát hành trên registry RiseOn.
+- Dev replaces the pure C# window class with a component that inherits BootDecisionView, holding ShowAsync(BootDecisionRequest, CancellationToken); add UIDocument/UXML/USS/PanelSettings on the enabled root prefab and assign Decision View Prefab in Project Settings > RiseOn > Bootstrapper. Leave blank to continue using Native. Old Field window and BootCatalog.RegisterWindow removed; generator does not register IBootDecisionWindow anymore.
+- Dev converts private view theme to class boot-light/boot-dark or overrides ApplyTheme(bool), does not add Canvas/EventSystem to decision prefab. Theme Editor always follows the skin; The old EditorPrefs DarkDialogs key is no longer read.
+- Dev checks Loading sorting order 10000 when there is a BootLoadingView in the scene. Only use one way: assign Loading View Prefab or place view in scene. Remove BootLoadingTheme if the private view has aesthetic colors. Package adds dependency module UI Toolkit and uses Utils 4.2.0 released on RiseOn registry.
 
 
 ## [1.0.0] - 2026-12-04
 
 ### Added
 
-- Phiên boot theo ứng dụng, bước có kiểu, graph, outcome, readiness, PlayerLoop, recovery và timeline.
-- Generator đăng ký trực tiếp, DLL analyzer và lệnh build/CI kiểm source parity.
-- Trang Bootstrapper, validator, menu tạo bước, Native dialog và giả lập Game view.
-- Loading prefab, bước scene/shader/Addressables và harness test dùng lại cho pack.
+- Boot session by application, style step, graph, outcome, readiness, PlayerLoop, recovery and timeline.
+- Generator registers directly, DLL analyzer and build/CI command checks source parity.
+- Bootstrapper page, validator, step menu, Native dialog and Game view emulator.
+- Loading prefab, scene/shader/Addressables step and harness test reuse for pack.
 
 ### Fixed
 
-- Cửa sổ Native giả lập giữ input qua các revision của nhóm lỗi, dọn input sau cửa sổ cuối và giữ nguyên EventSystem do scene sở hữu.
-- Thanh tiến độ prefab hiển thị đúng lượng fill; nhóm lỗi cập nhật revision và recovery cho mọi lỗi cùng gốc.
-- Undo/Redo làm mới plan/validation; nút lỗi dẫn tới field, asset hoặc Build Profile; báo cáo có timeline chung và chi tiết từng attempt.
-- Bộ test chạy với cả project chưa có settings và project đã có settings; tránh callback Reset sai kiểu khi tạo settings tạm.
+- The simulated Native window keeps input across error group revisions, cleans up input after the last window, and preserves the EventSystem owned by the scene.
+- The prefab progress bar shows the correct amount of fill; Error group updates revision and recovery for all errors of the same root.
+- Undo/Redo refreshes plan/validation; error button leads to field, asset or Build Profile; The report has a general timeline and details for each attempt.
+- The test suite runs with both projects without settings and projects with settings; Avoid the wrong Reset callback when creating temporary settings.
