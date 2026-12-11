@@ -1,7 +1,7 @@
-# Cấu hình profile
+# Profile configuration
 
-Dev mở Project Settings > RiseOn > Bootstrapper, tạo settings để lưu. Profiles chọn profile đang sửa; danh sách step từ generator chỉ đọc. Dev chỉnh lịch bằng Undo/deferred save trên Bootstrapper asset. Thao tác sửa tạo asset chuẩn nếu chưa có; mở trang chỉ đọc và không ghi file. Scene profiles giữ scene GUID và profile; Bind active scene không đổi scene đang mở. Build bake GUID sang index trong bản scene đầu; source scene/settings không bị ghi. Issues dẫn tới trường lỗi; Apply profile keys sinh API.
+Dev opens Project Settings > RiseOn > Bootstrapper, creates settings to save. Profiles select the profile being edited; The step list from the generator is read-only. Dev adjusts schedule by Undo/deferred save on Bootstrapper asset. Edit and create standard assets if they do not exist; Open a page that only reads and does not write the file. Scene profiles hold the scene GUID and profile; Bind active scene does not change the currently open scene. Build bake GUID to index in the first scene; source scene/settings are not recorded. Issues lead to error fields; Apply profile keys to generate API.
 
-Dev đổi tên key dùng Preview renames rồi Refactor callers and apply keys. CodeRename sửa symbol đã preview và code/mapping trong một giao dịch; preview lỗi thời bị chặn. Revert last keys and callers chỉ phục hồi lần Apply gần nhất khi mọi file còn nguyên sau Apply; Undo settings riêng. Xóa profile có binding/caller bị chặn.
+Dev renames keys using Preview renames then Refactor callers and apply keys. CodeRename edits the previewed symbol and code/mapping in one transaction; Outdated previews are blocked. Revert last keys and callers only recover the most recent Apply when all files are intact after Apply; Undo individual settings. Delete profiles with blocked binding/caller.
 
-Tác giả pack viết IBootStepEditor để vẽ nghiệp vụ riêng; Draw phải dùng Undo/deferred save của asset pack đó. Lịch không ghi vào owner pack. Editor simulation Normal/Failure/Slow là cấu hình thử cục bộ; report ghi nguồn giả lập.
+The package author wrote IBootStepEditor to draw his own business; Draw must use the Undo/deferred save of that asset pack. The calendar is not recorded in the owner pack. Editor simulation Normal/Failure/Slow is a local test configuration; report records the emulator source.

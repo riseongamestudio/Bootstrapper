@@ -1,47 +1,47 @@
-# Đóng góp Bootstrapper
+# Contribute Bootstrapper
 
-Tác giả/reviewer đọc bộ luật pack revision 1 tại [UPM CONTRIBUTING](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/CONTRIBUTING.md), [code](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/code.md), [Editor UI](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/editor-ui.md) và [release](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/release.md).
+The author/reviewer read the pack revision 1 ruleset at [UPM CONTRIBUTING]( https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/CONTRIBUTING.md ), [code]( https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/code.md ), [Editor UI]( https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/editor-ui.md ) and [release]( https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/docs/standards/release.md ).
 
-Tác giả giữ C# BOM, CRLF, không newline cuối; comment American English, const PascalCase, field private/internal lowerCamelCase. Mọi asmdef gate ODIN_INSPECTOR trừ Requirements. Public chỉ cho consumer hoặc extension thật. API đổi thì migration trực tiếp và semver major, không shim. Không tự init dịch vụ, sửa game, đổi Build Profile hoặc chọn thay người chơi để che lỗi.
+Author keeps C# BOM, CRLF, no last newline; comment American English, const PascalCase, field private/internal lowerCamelCase. All asmdef gate ODIN_INSPECTOR except Requirements. Public is only for real consumers or extensions. The API changes are direct migration and major semver, no shim. Do not manually init the service, edit the game, change the Build Profile, or choose a replacement player to cover up errors.
 
 ## Build generator
 
-Người sửa generator cài **.NET SDK 8.0.408**, chạy từ repo:
+Generator editor installs **.NET SDK 8.0.408**, runs from repo:
 
-```powershell
+ ```powershell
 ./tools/build-generator.ps1
 ./tools/build-generator.ps1 -Check
 dotnet restore Generator~/Tests/GeneratorChecks.csproj --locked-mode
 dotnet run --project Generator~/Tests/GeneratorChecks.csproj --configuration Release --no-restore
-```
+``` 
 
-Script kiểm SDK đúng version, restore từ lockfile và build netstandard2.0/Roslyn 4.3.1 deterministic, chép DLL vào Runtime/Analyzer. Người sửa commit source, lockfile, DLL và `.meta` có label RoslynAnalyzer. CI build cùng SDK và so SHA-256 DLL. Dev dùng pack không cần .NET SDK. Analyzer thuộc assembly Boot; Unity áp tới assembly tham chiếu Boot. Generator bỏ qua compilation không có contract. Người sửa giữ test ngoài catalog production và kiểm static object, constructor, nested type, enum và factory lỗi.
+Script checks for correct SDK version, restores from lockfile and builds netstandard2.0/Roslyn 4.3.1 deterministic, copies DLL to Runtime/Analyzer. The person who edited the source commit, lockfile, DLL and `.meta` has the label RoslynAnalyzer. CI build with SDK and compare SHA-256 DLL. Devs use packs without needing the .NET SDK. Analyzer belongs to assembly Boot; Unity applies to the Boot reference assembly. Generator skips compilation without contract. Editors keep tests out of the production catalog and check for static object, constructor, nested type, enum and factory errors.
 
-## Kiểm trước commit
+## Check commit first
 
-Người kiểm chạy Unity batchmode có timeout trên bản chép ngoài repo, dùng tooling pinned của template:
+The tester running Unity batchmode has a timeout on the copy outside the repo, using the template's tooling pin:
 
-```powershell
+ ```powershell
 python tools/riseon.py bootstrap
 python tools/riseon.py sandbox create --output D:/Temp/bootstrapper-check --source . --profile odin --odin-source C:/licensed/Sirenix --dependency com.unity.mathematics=1.3.2 --unity 'C:/Program Files/Unity/Hub/Editor/6000.3.19f1/Editor/Unity.exe' --timeout 900
 python tools/riseon.py sandbox check --project D:/Temp/bootstrapper-check --targets Editor,Android,iOS --timeout 900
 python tools/riseon.py check --root . --all --worktree --json-output D:/Temp/bootstrapper-lint.json
-```
+``` 
 
-Người kiểm cài requirements do bootstrap trả về. Test package thêm `testables: ["com.riseon.bootstrapper"]` vào manifest bản chép, chạy `-runTests -testPlatform EditMode` rồi PlayMode với `-testResults` và timeout. Profile no-odin phải chỉ có diagnostic needs Odin Inspector; đây là gate yêu cầu, không phải pack chạy được thiếu Odin. Người kiểm chép meta Unity sinh trong LocalPackages về source, giữ GUID. Không đưa SDK có license, sandbox hay log vào package.
+The tester installs the requirements returned by bootstrap. Test package adds `testables: ["com.riseon.bootstrapper"]` to the manifest, runs `-runTests -testPlatform EditMode` then PlayMode with `-testResults` and timeout. Profile no-odin must only have diagnostic needs Odin Inspector; This is a required gate, not a pack that can run without Odin. The Unity meta-copyer generated in LocalPackages returns to the source, keeping the GUID. Do not include licensed SDKs, sandboxes or logs in the package.
 
-Người kiểm dùng EditMode/PlayMode tests cho vòng đời Boot; kiểm scene reload/activation/cancellation bằng tests của Scene khi cài pack đó. Người kiểm dùng probe trong `tools/acceptance~` cho Player compile và menu tạo hai script. Thư mục này không được Unity import hoặc xuất vào package. Chạy sau khi đã tạo bản chép Odin bằng recipe trên, với package nằm trong LocalPackages của bản chép:
+Testers use EditMode/PlayMode tests for the Boot lifecycle; Check scene reload/activation/cancellation with Scene's tests when installing that pack. The tester uses probe in `tools/acceptance~` for Player compile and menu to create two scripts. This directory is not imported or exported by Unity into the package. Run after creating an Odin copy using the above recipe, with the package in the LocalPackages of the copy:
 
-```powershell
+ ```powershell
 python tools/acceptance~/run.py --tooling '<UPM checkout>' --project D:/Temp/bootstrapper-check --unity 'C:/Program Files/Unity/Hub/Editor/6000.3.19f1/Editor/Unity.exe' --case targets --timeout 600
-```
+``` 
 
-Người kiểm truyền tooling có `riseon.unity_process` và `UnityLifetime.cs`. Mọi case dùng helper chung để quản lý lifetime, canonical logs và receipt; case `settings` dùng D3D11 trên desktop ẩn, không SwitchDesktop hoặc mở cửa sổ trên desktop người dùng. Case `template` cần bản chép Odin khác còn trống; `addressables` cần Addressables 2.7.6+; `sandbox` xác nhận đủ DLL sau compile bản chép PackageSandbox. Case `settings` thử chụp trang Bootstrapper bằng batchmode và ghi lý do nếu Unity không tạo SettingsWindow. Người kiểm không chạy probe trên project làm việc thật. Log và JSON nằm ở thư mục cha project, receipt ở `<log>.process.json`. Các probe Editor có reflection chẩn đoán để đọc state nội bộ, được tách khỏi runtime package.
+The tooling controller has `riseon.unity_process` and `UnityLifetime.cs`. All cases use a common helper to manage lifetime, canonical logs and receipts; case `settings` uses D3D11 on a hidden desktop, without SwitchDesktop or opening a window on the user's desktop. Case `template` needs another available Odin copy;  `addressables` requires Addressables 2.7.6+;  `sandbox` confirms enough DLLs after compiling the PackageSandbox copy. Case `settings` tries to capture the Bootstrapper page using batchmode and records the reason if Unity does not create SettingsWindow. Testers do not run probes on real working projects. Log and JSON are located in the parent project folder, receipt is in `<log>.process.json` . The probe Editor has diagnostic reflection to read internal state, separated from the runtime package.
 
-Người kiểm native chạy thiết bị Android/iOS: dialog, callback, Back, pause/resume, stripping IL2CPP, manifest/plist/framework và collection defaults. Editor và compile Player chưa xác nhận native runtime. Chỉ log metadata allowlist; report giữ exception gốc cho chẩn đoán tại chỗ, consumer không gửi nguyên payload lên analytics.
+Native tester running Android/iOS devices: dialog, callback, Back, pause/resume, stripping IL2CPP, manifest/plist/framework and collection defaults. Editor and compile Player have not confirmed native runtime. Only log metadata allowlist; report keeps the original exception for on-site diagnostics, the consumer does not send the entire payload to analytics.
 
-Người phát hành kiểm dependency online và CI trước tag; repo dùng `v<version>`. Triển khai giữ `[Unreleased]`, chỉ push/tag khi được giao phát hành.
+Publishers check online dependencies and CI before tags; repo uses `v<version>`. Deploy and keep `[Unreleased]`, only push/tag when assigned for release.
 
 ## Sorting order
 
-0–9999 UI game; 10000–19999 màn che Scene (mặc định 15000, chỉnh ở Scene); 20000–29999 Debug Unity; 30000–32767 native/OS giả lập Editor. Bootstrapper dùng 32760 cho dialog, chỉ kiểm UI của chính pack.
+0–9999 game UI; 10000–19999 Scene curtain (default 15000, set in Scene); 20000–29999 Debug Unity; 30000–32767 native/OS emulator Editor. Bootstrapper uses 32760 for dialog, only checking the UI of the pack itself.

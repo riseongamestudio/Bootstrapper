@@ -1,15 +1,15 @@
-# Harness cho tác giả pack
+# Harness for author pack
 
-[Về tổng quan](../README.md)
+[About overview](../README.md)
 
-Tác giả test tham chiếu RiseOn.Bootstrapper.Testing; Editor test thêm RiseOn.Bootstrapper.Testing.Editor. Fixture đặt `[PrebuildSetup("RiseOn.Bootstrapper.Testing.BootTestSetup")]` để marker có trước hooks, kể cả Player test. Marker vào Resources của build test, cleanup bằng post-build/run-finished/error/quitting. Build thường có stale marker bị validator chặn.
+The test author references RiseOn.Bootstrapper.Testing; Editor tests add RiseOn.Bootstrapper.Testing.Editor. Fixture set `[PrebuildSetup("RiseOn.Bootstrapper.Testing.BootTestSetup")]` so that the marker comes before the hooks, including the Player test. Marker goes to Resources of build test, cleanup with post-build/run-finished/error/quitting. Builds often have stale markers that are blocked by the validator.
 
-Tác giả thêm `com.riseon.bootstrapper` và package đang kiểm vào `testables` trong manifest project test để Unity compile các assembly test/harness. Không đưa cấu hình test này vào manifest phát hành game.
+The author adds `com.riseon.bootstrapper` and the package being tested to `testables` in the test project manifest so that Unity compiles the test/harness assemblies. Do not include this test configuration in the game release manifest.
 
-Tạo `new BootHarness(fakeWindow, step, fakeDependency)`, gọi Start, Tick(seconds), Pause và Answer trên request hiện tại. Harness có clock cô lập, Snapshot/Report/Completed/Dispose, không đổi BootSdk. Generator tự đăng ký metadata stage cho test assembly; harness không đăng ký fake steps vào catalog production. Test có thể gọi Catalog.RegisterTests được sinh khi cần kiểm descriptor.
+Create `new BootHarness(fakeWindow, step, fakeDependency)` , call Start, Tick(seconds), Pause and Answer on the current request. Harness has isolated clock, Snapshot/Report/Completed/Dispose, constant BootSdk. Generator automatically registers stage metadata for test assembly; harness does not register fake steps in the production catalog. Test can call Catalog.RegisterTests which is generated when the descriptor needs to be tested.
 
-Khi mặc định production tắt bước (như cặp Scene), tác giả test truyền `new BootHarness(window, schedules, steps)` với một `BootStepSettings` cho mỗi step theo cùng thứ tự; harness copy lịch vào profile cô lập, không sửa settings nghiệp vụ hay mặc định của pack.
+When the production default steps are turned off (like Scene pairs), the test author transmits a `new BootHarness(window, schedules, steps)` with a `BootStepSettings` for each step in the same order; The harness copies the schedule to the isolated profile, without modifying the pack's business settings or defaults.
 
-Fake SDK nằm trong test assembly. Không nhận diện run runtime bằng batchmode, UNITY_INCLUDE_TESTS hay sự hiện diện NUnit. Sau test Play thường phải boot lại.
+Fake SDK is in the test assembly. Do not detect runtime by batchmode, UNITY_INCLUDE_TESTS or NUnit presence. After testing Play, you often have to reboot.
 
-Người bảo trì kiểm native dialog iOS bằng [bộ XCTest](https://github.com/riseongamestudio/Bootstrapper/blob/v2.0.0/tools/acceptance~/iOS/README.md) trên simulator riêng; các ca revision phải hiển thị và chọn được action mới.
+Maintainer tests native iOS dialog using [XCTest suite]( https://github.com/riseongamestudio/Bootstrapper/blob/v2.0.0/tools/acceptance~/iOS/README.md ) on separate simulator; Revision cases must be visible and new actions can be selected.

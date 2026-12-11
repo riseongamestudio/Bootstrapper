@@ -1,10 +1,10 @@
 # Generator
 
-[Về tổng quan](../README.md)
+[About overview](../README.md)
 
-Người bảo trì chạy tools/build-generator.ps1 với SDK 8.0.408. Project netstandard2.0/Roslyn 4.3.1 deterministic, không đóng gói dependency Roslyn. Unity nạp DLL Runtime/Analyzer có RoslynAnalyzer label. CI -Check so bytes DLL build lại với file commit.
+The maintainer runs tools/build-generator.ps1 with SDK 8.0.408. Project netstandard2.0/Roslyn 4.3.1 deterministic, does not package the Roslyn dependency. Unity loads the Runtime/Analyzer DLL with the RoslynAnalyzer label. CI -Check so bytes DLL rebuild with commit file.
 
-Generator xét concrete BootStep, enum trong Stages trực tiếp và IBootStepEditor của Editor. BOOT001 báo generic/inaccessible, factory thiếu/mơ hồ, enum sai. Static property/field concrete accessible được ưu tiên; tiếp theo là constructor không tham số được cache trì hoãn. Hook đăng ký không dựng bước; lỗi constructor được plan ghi nhận trước execution. Runtime hook và Editor catalog cùng descriptor. Assembly tham chiếu UnityEngine.TestRunner được tách khỏi catalog production; NUnit riêng lẻ không tắt đăng ký bước thật. Metadata stage của test được đăng ký độc lập, không dựng hoặc chạy bước SDK.
+Generator considers concrete BootStep, enum in Stages directly and IBootStepEditor of Editor. BOOT001 reports generic/inaccessible, factory missing/ambiguous, enum wrong. Static property/field concrete accessible is preferred; Next is the cache-delayed parameterless constructor. Hook registers without delay; Constructor errors are recorded by the plan before execution. Runtime hook and Editor catalog with descriptor. Assembly referencing UnityEngine.TestRunner is separated from the production catalog; Individual NUnit does not disable real step registration. The test's Metadata stage is registered independently, without building or running the SDK step.
 
-Người đổi type/assembly phải cập nhật predecessor IDs trong profile Bootstrapper: ID là assembly:type. Dev chọn predecessor từ catalog chỉ đọc; runtime không quét kiểu.
-Generator nhận cả facade trả BootStep cơ sở và gom getter/field theo cùng static storage để dùng đúng singleton SDK. Hai storage khác nhau vẫn là BOOT001. Người bảo trì chạy 18 kiểm tra Generator~/Tests, gồm field nội bộ + facade công khai và ambiguity thật.
+People who change type/assembly must update predecessor IDs in the Bootstrapper profile: ID is assembly:type. Dev selects predecessor from read-only catalog; runtime does not scan for type.
+The generator accepts both the base BootStep return facade and collects the getter/fields in the same static storage to properly use the singleton SDK. The two different storages are still BOOT001. The maintainer runs 18 Generator~/Tests tests, including internal fields + public facade and real ambiguity.

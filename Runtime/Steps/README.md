@@ -1,13 +1,13 @@
-# Bước có kiểu
+# Steps have styles
 
-[Về tổng quan](../../README.md)
+[Overview](../../README.md)
 
-Tác giả pack khai một đối tượng concrete BootStep trong SDK, ví dụ SomeSdk.Boot. Getter chỉ trả đối tượng. Generator dùng chính reference đó; nếu không có static reference, generator giữ một instance qua constructor accessible không tham số.
+The pack author declares a concrete BootStep object in the SDK, for example SomeSdk.Boot. Getter just returns object. The generator uses that reference; If there is no static reference, the generator holds an instance via a parameterless accessible constructor.
 
-CreateDefaults() trả cấu hình lịch mới của pack; profile Bootstrapper sở hữu mọi override. Không lưu lịch trong settings nghiệp vụ. Declare chỉ khai Requires(OtherSdk.Boot) và Stages<StageEnum>(). Text/weight có một entry cho mỗi enum member với giá trị duy nhất. ExecuteAsync báo Begin(Stage.X), Progress(0..1) hoặc Indeterminate(). Callback worker báo state qua context; Unity API phải ở Unity thread.
+CreateDefaults() returns the pack's new calendar configuration; Bootstrapper profile owns all overrides. Do not save calendars in business settings. Declare only declares Requires(OtherSdk.Boot) and Stages <StageEnum> (). Text/weight has an entry for each enum member with a unique value. ExecuteAsync reports Begin(Stage.X), Progress(0..1) or Indeterminate(). Callback worker reports state via context; The Unity API must be in the Unity thread.
 
-Tác giả bước bàn giao gameplay gọi thêm declaration.RequiresBlockingSteps(). Graph tạo dependency thật tới mọi step khác đang Enabled và không Background, kể cả step khai ở pack khác; settings Bootstrapper hiện từng dòng Required. Dev đặt dữ liệu cần trước gameplay thành blocking, công việc sau gameplay thành Background. Validator chặn handoff Background và vòng phụ thuộc khi một blocking step chờ handoff. Contract không chờ BootSdk.Completed bên trong step.
+The author of the gameplay handover step calls declaration.RequiresBlockingSteps(). Graph creates real dependencies to all other steps that are Enabled and not Backgrounded, including steps declared in other packs; settings Bootstrapper displays each Required line. Dev sets data needed before gameplay to blocking, work after gameplay to Background. Validator blocks background handoff and dependency loop when a blocking step waits for handoff. Contract does not wait for BootSdk.Completed inside step.
 
-Consumer gọi SomeSdk.Boot.WhenReady() sau kích hoạt để lấy outcome attempt hiện tại, rồi kiểm capability. Trước kích hoạt hoặc step tắt trong profile thì báo InvalidOperationException ngay. Hủy waiter không hủy step. Sau Retry gọi lại để lấy task attempt mới. API pack khi chưa ready phải trả lỗi rõ.
+The consumer calls SomeSdk.Boot.WhenReady() after activation to get the current outcome attempt, then checks the capability. Before activating or deactivating a step in the profile, report an InvalidOperationException immediately. Canceling the waiter does not cancel the step. After Retry, call again to get a new task attempt. If an API pack is not ready, it must return a clear error.
 
-Tác giả lỗi cung cấp domain/code/phase, title/message và action hợp lệ. Settings chỉ thu hẹp action. Retry cần CanRetry; Continue/Skip gọi RecoverAsync với hậu điều kiện thật. Degraded cần nguồn, Skipped/NotApplicable cần lý do. Exception gốc giữ trong report; consumer không log/upload payload nhạy cảm.
+The error author provides valid domain/code/phase, title/message and action. Settings only narrows actions. Retry requires CanRetry; Continue/Skip calls RecoverAsync with a true postcondition. Degraded needs source, Skipped/NotApplicable needs reason. The original exception is kept in the report; Consumers do not log/upload sensitive payloads.

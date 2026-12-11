@@ -1,11 +1,11 @@
 # Loading UI
 
-[Về tổng quan](../../README.md)
+[Overview](../../README.md)
 
-Dev đặt BootLoading.prefab hoặc BootLoadingView trực tiếp trong loading scene để hiển thị tiến độ Boot. Scene sở hữu Load/Activate và vòng đời loading scene; Bootstrapper không tạo loading view hoặc giữ cấu hình scene.
+Dev places BootLoading.prefab or BootLoadingView directly in the loading scene to display Boot progress. Scene owns Load/Activate and loading scene lifecycle; Bootstrapper does not create loading views or maintain scene configuration.
 
-Tác giả view dùng uGUI vì loading chỉ vẽ, gán Image Filled, Stage/Percent Text và CanvasGroup; Setup Editor nhận child. BootLoadingView lấy Canvas sorting order từ settings (mặc định 10000). Prefab mẫu có BootLoadingTheme theo Android/iOS, Windows app theme hoặc skin Editor, cập nhật khi đổi. Trên macOS/Linux/WebGL, component giữ nguyên màu prefab; tác giả kế thừa và override `ReadTheme()` trả `true`/`false` khi có nguồn theme riêng, hoặc `null` để tự sở hữu màu. Game bỏ component theme khi tự sở hữu mỹ thuật. Prefab có raycast barrier, không có EventSystem; game cấu hình input khi cần raycast uGUI.
+The view author uses uGUI because loading only draws, assigns Image Filled, Stage/Percent Text and CanvasGroup; Setup Editor receives child. BootLoadingView gets Canvas sorting order from settings (default 10000). Sample prefab has BootLoadingTheme according to Android/iOS, Windows app theme or Editor skin, updated when changed. On macOS/Linux/WebGL, the component retains its prefab color; The author inherits and overrides `ReadTheme()` and pays `true` / `false` when there is a separate theme source, or `null` to own the colors. The game removes the theme component when owning its own art. Prefab has raycast barrier, no EventSystem; Game configures input when raycast uGUI is needed.
 
-View chỉ ghi field khi giá trị đổi, đọc Snapshot theo Version và smooth bar mỗi frame. Visual không vượt target; Retry hạ bar theo target. Stage bất định ẩn %. Text xoay theo active clock, dừng khi modal/app nền. Waiting/error dùng trạng thái rõ. Không fake creep hay minimum loading.
+View only writes fields when the value changes, reads Snapshot according to Version and smooth bar each frame. Visual does not exceed target; Retry lowers the bar according to target. Stage unknown hidden %. Text rotates according to active clock, stops when modal/app background. Waiting/error uses explicit state. No fake creep or minimum loading.
 
-Dev cấu hình LoadingSceneBinding và BootLoadingExit của Scene để rời loading sau readiness; BootLoadingView không tự kích hoạt hoặc gỡ scene. Đóng view riêng không hủy boot. Game dùng input khác uGUI phải giữ barrier tương ứng.
+Dev configures LoadingSceneBinding and BootLoadingExit of Scene to leave loading after readiness; BootLoadingView does not activate or deactivate the scene itself. Closing a private view does not cancel booting. Games that use inputs other than uGUI must maintain a corresponding barrier.

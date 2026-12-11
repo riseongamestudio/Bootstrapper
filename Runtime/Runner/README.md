@@ -1,7 +1,7 @@
-# Vòng đời và recovery
+# Lifecycle and recovery
 
-Người bảo trì giữ SubsystemRegistration reset run/readiness/PlayerLoop, AfterAssembliesLoaded đăng ký catalog. Auto AfterSceneLoad chọn profile của active scene rồi gọi đúng cổng BootSdk.Start. Start đóng băng profile, tạo một BootRun và bật runner; cùng profile trả cùng reference, khác profile bị từ chối. Không còn pipeline prepare BeforeSceneLoad riêng.
+The maintainer keeps the SubsystemRegistration reset run/readiness/PlayerLoop, AfterAssembliesLoaded register catalog. Auto AfterSceneLoad selects the active scene profile and calls the correct BootSdk.Start port. Start freezes the profile, creates a BootRun and turns on the runner; same profile returns same reference, different profile is rejected. There is no longer a separate prepareBeforeSceneLoad pipeline.
 
-Runner interleave nhánh độc lập trên Unity thread, một task cho mỗi lane. Completed chỉ xét bước chặn. Cấu hình sai fault Completed và readiness; lỗi SDK giữ failure/dependency/recovery trong Snapshot/Report. Snapshot/report có Profile, Session, attempts, active/wall/queue/user wait, nguồn và công việc nền. Active clock bỏ app nền/modal; timer SDK thuộc SDK.
+Runner interleave independent branches on Unity threads, one task per lane. Completed only considers the blocking step. Incorrect configuration fault Completed and readiness; SDK error keeps failure/dependency/recovery in Snapshot/Report. Snapshot/report has Profile, Session, attempts, active/wall/queue/user wait, source and background jobs. Active clock removes background/modal apps; timer SDK belongs to the SDK.
 
-Người bảo trì nhận choice đúng request/session/attempt/revision một lần. Retry đợi task cũ settle trước reset nhánh; context cũ bị bỏ. Window riêng lỗi được ghi và thử Native; Native lỗi giữ request. Scene reload không sở hữu phiên; teardown chỉ gỡ PlayerLoop node của Boot.
+The maintainer receives the correct choice request/session/attempt/revision once. Retry waits for the old task to settle before resetting the branch; old context is dropped. Windows own errors are logged and tried Native; Native error keeps request. Scene reload does not own the session; teardown only removes Boot's PlayerLoop node.
