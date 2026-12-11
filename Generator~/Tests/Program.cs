@@ -38,6 +38,7 @@ namespace RiseOn.Bootstrapper.Editor {
         Check(ref count, "base-typed SDK identity", "public static class Sdk { private static readonly Step boot = new Step(); public static RiseOn.Bootstrapper.BootStep Boot => boot; } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
         Check(ref count, "base-typed block getter identity", "public static class Sdk { private static readonly Step boot = new Step(); public static RiseOn.Bootstrapper.BootStep Boot { get { return boot; } } } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
         Check(ref count, "base-typed field identity", "public static class Sdk { public static readonly RiseOn.Bootstrapper.BootStep Boot = new Step(); } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
+        Check(ref count, "type aliases preserve boot semantics", "using StepBase = RiseOn.Bootstrapper.BootStep; using Declaration = RiseOn.Bootstrapper.BootDeclaration; public sealed class Step : StepBase {} public enum Phase { Start, End } public class Setup { public void Add(Declaration declaration) { declaration.Stages<Phase>(); } }", null, "RegisterStages(new global::Phase[]");
         Check(ref count, "internal storage and public facade are one object", "public static class Sdk { internal static readonly Step boot = new Step(); public static RiseOn.Bootstrapper.BootStep Boot => boot; } public class Step : RiseOn.Bootstrapper.BootStep {}", null, "() => global::Sdk.Boot");
         Check(ref count, "different base-typed objects remain ambiguous", "public static class Sdk { private static readonly Step a = new Step(), b = new Step(); public static RiseOn.Bootstrapper.BootStep A => a; public static RiseOn.Bootstrapper.BootStep B => b; } public class Step : RiseOn.Bootstrapper.BootStep {}", "BOOT001");
         Check(ref count, "constructor instance cached", "internal class Step : RiseOn.Bootstrapper.BootStep {}", null, "private static global::Step instance0");
@@ -64,7 +65,7 @@ namespace RiseOn.Bootstrapper.Editor {
                 if (!assembly.Emit(image).Success) throw new Exception("Failed to create fixture reference.");
                 references.Add(MetadataReference.CreateFromImage(image.ToArray()));
             }
-            var compilation = CSharpCompilation.Create("Fixture", new[] { CSharpSyntaxTree.ParseText(Contracts + code, parse) }, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var compilation = CSharpCompilation.Create("Fixture", new[] { CSharpSyntaxTree.ParseText(Contracts, parse), CSharpSyntaxTree.ParseText(code, parse) }, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
             GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new BootGenerator() }, parseOptions: parse);
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
             if (diagnostic != null) {

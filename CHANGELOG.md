@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+- Generator đăng ký BootStep không còn tự chèn assembly attribute linker, tránh trùng khi nhiều RiseOn generator cùng chạy trong một assembly.
+- Consumers do not need to declare `AlwaysLinkAssembly`; remove any temporary consumer declaration after upgrading to this version.
+
 ## [4.0.1] - 2026-12-09
 
 - Dev dùng theme control chung của Utils cho toàn bộ control con trong view giả lập, kể cả thanh cuộn khi nội dung tràn.
