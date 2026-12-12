@@ -4,6 +4,11 @@ Format [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version accordi
 
 ## [Unreleased]
 
+## [4.0.3] - 2026-12-12
+
+- Generated boot catalog assemblies are processed by UnityLinker even when no scene or other runtime assembly references their step types. Runtime registration callbacks keep disabled default steps available for strict profile validation in stripped players.
+- An existing assembly-level `AlwaysLinkAssembly` declaration is reused. Test-only step catalogs keep their explicit registration behavior; independently initialized test-stage metadata receives the linker marker.
+
 ## [4.0.2] - 2026-12-11
 
 - The BootStep registration generator no longer automatically inserts the assembly attribute linker, avoiding duplicates when multiple RiseOn generators run in the same assembly.

@@ -10,7 +10,7 @@ namespace UnityEngine {
     public enum RuntimeInitializeLoadType { AfterAssembliesLoaded }
     public class RuntimeInitializeOnLoadMethodAttribute : System.Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType type) {} }
 }
-namespace UnityEngine.Scripting { public class AlwaysLinkAssemblyAttribute : System.Attribute {} }
+namespace UnityEngine.Scripting { [System.AttributeUsage(System.AttributeTargets.Assembly)] public class AlwaysLinkAssemblyAttribute : System.Attribute {} }
 namespace UnityEditor { public class InitializeOnLoadMethodAttribute : System.Attribute {} }
 namespace RiseOn.Bootstrapper {
     public abstract class BootStep {}
@@ -53,11 +53,21 @@ namespace RiseOn.Bootstrapper.Editor {
         Check(ref count, "NUnit reference preserves production hooks", "public class Step : RiseOn.Bootstrapper.BootStep {}", null, "private static void Runtime()", "nunit.framework");
         Check(ref count, "test assembly excludes production hooks", "public class Step : RiseOn.Bootstrapper.BootStep {}", null, "RegisterTests()", "UnityEngine.TestRunner");
         Check(ref count, "registration defers throwing constructors", "public class Step : RiseOn.Bootstrapper.BootStep { public Step() { throw new System.InvalidOperationException(\"Deferred constructor\"); } }", null, "() => (instance0 ??=", deferred: true);
+        Check(ref count, "unreferenced runtime catalog has a linker marker", "public class Step : RiseOn.Bootstrapper.BootStep {}", null, "private static void Runtime()", generatedLink: true, splitContracts: true);
+        Check(ref count, "existing owner linker marker is not duplicated", "[assembly: UnityEngine.Scripting.AlwaysLinkAssembly] public class Step : RiseOn.Bootstrapper.BootStep {}", null, "private static void Runtime()", generatedLink: false);
+        Check(ref count, "aliased owner linker marker is not duplicated", "using Linked = UnityEngine.Scripting.AlwaysLinkAssemblyAttribute; [assembly: Linked] public class Step : RiseOn.Bootstrapper.BootStep {}", null, "private static void Runtime()", generatedLink: false);
+        Check(ref count, "stage-only runtime catalog has a linker marker", "public enum Stage { Begin } public class Work { public void Declare(RiseOn.Bootstrapper.BootDeclaration d) { d.Stages<Stage>(); } }", null, "RegisterStages(new global::Stage[]", generatedLink: true);
+        Check(ref count, "mixed step and stage catalog has one linker marker", "public class Step : RiseOn.Bootstrapper.BootStep {} public enum Stage { Begin } public class Work { public void Declare(RiseOn.Bootstrapper.BootDeclaration d) { d.Stages<Stage>(); } }", null, "BootCatalog.Register(", generatedLink: true);
+        Check(ref count, "test steps do not root a production assembly", "public class Step : RiseOn.Bootstrapper.BootStep {}", null, "RegisterTests()", "UnityEngine.TestRunner", generatedLink: false);
+        Check(ref count, "test stage callback is independently rooted", "public class Step : RiseOn.Bootstrapper.BootStep {} public enum Stage { Begin } public class Work { public void Declare(RiseOn.Bootstrapper.BootDeclaration d) { d.Stages<Stage>(); } }", null, "internal static class TestStages", "UnityEngine.TestRunner", generatedLink: true);
+        Check(ref count, "ordinary assembly has no generated roots", "public class Ordinary {}", null, "", generatedLink: false);
+        Check(ref count, "player compilation retains runtime registration", "public class Step : RiseOn.Bootstrapper.BootStep {}", null, "private static void Runtime()", generatedLink: true, editor: false);
+        Check(ref count, "Editor-only extension does not add player roots", "#if UNITY_EDITOR\npublic class View : RiseOn.Bootstrapper.Editor.IBootStepEditor {}\n#endif", null, "", generatedLink: false, editor: false);
         Console.WriteLine("Generator checks passed: " + count);
         return 0;
 
-        static void Check(ref int count, string name, string code, string diagnostic, string expected = null, string extraReference = null, bool deferred = false) {
-            var parse = new CSharpParseOptions(LanguageVersion.CSharp9, preprocessorSymbols: new[] { "UNITY_EDITOR" });
+        static void Check(ref int count, string name, string code, string diagnostic, string expected = null, string extraReference = null, bool deferred = false, bool? generatedLink = null, bool splitContracts = false, bool editor = true) {
+            var parse = new CSharpParseOptions(LanguageVersion.CSharp9, preprocessorSymbols: editor ? new[] { "UNITY_EDITOR" } : Array.Empty<string>());
             var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(System.IO.Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)).ToList();
             if (extraReference != null) {
                 var assembly = CSharpCompilation.Create(extraReference, new[] { CSharpSyntaxTree.ParseText("public class ReferenceMarker {}") }, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -65,7 +75,15 @@ namespace RiseOn.Bootstrapper.Editor {
                 if (!assembly.Emit(image).Success) throw new Exception("Failed to create fixture reference.");
                 references.Add(MetadataReference.CreateFromImage(image.ToArray()));
             }
-            var compilation = CSharpCompilation.Create("Fixture", new[] { CSharpSyntaxTree.ParseText(Contracts, parse), CSharpSyntaxTree.ParseText(code, parse) }, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var contracts = CSharpSyntaxTree.ParseText(Contracts, parse);
+            if (splitContracts) {
+                var framework = CSharpCompilation.Create("Framework", new[] { contracts }, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+                using var image = new System.IO.MemoryStream();
+                if (!framework.Emit(image).Success) throw new Exception("Failed to create separate framework reference.");
+                references.Add(MetadataReference.CreateFromImage(image.ToArray()));
+            }
+            var trees = splitContracts ? new[] { CSharpSyntaxTree.ParseText(code, parse) } : new[] { contracts, CSharpSyntaxTree.ParseText(code, parse) };
+            var compilation = CSharpCompilation.Create("Fixture", trees, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
             GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new BootGenerator() }, parseOptions: parse);
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
             if (diagnostic != null) {
@@ -75,6 +93,14 @@ namespace RiseOn.Bootstrapper.Editor {
                 if (errors.Length > 0) throw new Exception(name + ": " + string.Join("; ", errors.Select(x => x.ToString())));
                 var source = string.Join("\n", driver.GetRunResult().GeneratedTrees.Select(x => x.ToString()));
                 if (!source.Contains(expected)) throw new Exception(name + ": missing generated " + expected);
+                var linkAttribute = output.GetTypeByMetadataName("UnityEngine.Scripting.AlwaysLinkAssemblyAttribute");
+                var generatedMarkers = driver.GetRunResult().GeneratedTrees.SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.AttributeSyntax>())
+                    .Count(attribute => attribute.Name.ToString() is "global::UnityEngine.Scripting.AlwaysLinkAssembly");
+                if (generatedLink.HasValue && generatedMarkers != (generatedLink.Value ? 1 : 0)) throw new Exception(name + ": generated linker marker count " + generatedMarkers);
+                var ownerMarkers = compilation.Assembly.GetAttributes().Count(attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, compilation.GetTypeByMetadataName("UnityEngine.Scripting.AlwaysLinkAssemblyAttribute")));
+                var allMarkers = output.Assembly.GetAttributes().Count(attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, linkAttribute));
+                if (generatedLink.HasValue && allMarkers != ownerMarkers + (generatedLink.Value ? 1 : 0)) throw new Exception(name + ": unexpected assembly linker attributes " + allMarkers);
+                if (!editor && source.Contains("private static void Editor()") && output.SyntaxTrees.SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax>()).Any(method => method.Identifier.ValueText is "Editor")) throw new Exception("Player compilation leaked an Editor hook.");
                 if (extraReference is "UnityEngine.TestRunner" && source.Contains("private static void Runtime()")) throw new Exception("Test assembly leaked production hooks.");
                 if (deferred) {
                     using var stream = new System.IO.MemoryStream();

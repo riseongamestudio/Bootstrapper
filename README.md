@@ -22,7 +22,7 @@ Typed application startup steps with dependencies, readable state, loading progr
 
 <!-- riseon:self-install -->
 ```json
-{"dependencies":{"com.riseon.bootstrapper":"4.0.2"}}
+{"dependencies":{"com.riseon.bootstrapper":"4.0.3"}}
 ```
 <!-- /riseon:self-install -->
 
@@ -32,6 +32,8 @@ Local: `"com.riseon.bootstrapper": "file:D:/path/to/Bootstrapper"`.
 ## Overview
 
 Configure profiles at Project Settings > RiseOn > Bootstrapper. `BootSdk` owns the session, step graph, readiness, loading view, and recovery decisions across supported platforms; scene ownership remains with the scene package.
+
+Catalog registration includes assemblies whose step types have no incoming scene reference. The generator supplies the assembly linker marker and reuses an existing declaration. Keep configured disabled rows: missing registrations remain profile errors.
 
 ## Quick start
 

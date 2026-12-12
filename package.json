@@ -1,10 +1,10 @@
 {
   "name": "com.riseon.bootstrapper",
-  "version": "4.0.2",
+  "version": "4.0.3",
   "displayName": "RiseOn Bootstrapper",
   "description": "Typed application boot steps, recovery, and loading progress for Unity",
   "unity": "6000.3",
-  "documentationUrl": "https://github.com/riseongamestudio/Bootstrapper/blob/v4.0.2/README.md",
+  "documentationUrl": "https://github.com/riseongamestudio/Bootstrapper/blob/v4.0.3/README.md",
   "author": {
     "name": "RiseOn"
   },
